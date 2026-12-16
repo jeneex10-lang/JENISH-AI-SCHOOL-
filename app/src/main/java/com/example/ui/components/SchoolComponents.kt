@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -56,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -83,11 +85,15 @@ import com.example.data.ExamType
 import com.example.data.MarkEntity
 import com.example.data.MarkHistoryEntity
 import com.example.data.NoticeEntity
+import com.example.data.ProfilePhotoStore
 import com.example.data.SchoolConstants
+import com.example.data.SharedPhotoEntity
 import com.example.data.StudentEntity
 import com.example.data.UserSession
 import com.example.ui.theme.StatusColors
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun CreditBadge(modifier: Modifier = Modifier) {
@@ -486,15 +492,19 @@ fun MarkHistoryView(
   allMarks: List<MarkEntity>,
   allMarkHistory: List<MarkHistoryEntity>,
   modifier: Modifier = Modifier,
+  lockedToClassAndStudent: Boolean = false,
 ) {
-  var selectedClass by rememberSaveable { mutableIntStateOf(initialClass) }
+  var selectedClass by rememberSaveable(initialClass, lockedToClassAndStudent) {
+    mutableIntStateOf(initialClass)
+  }
   var selectedExam by rememberSaveable { mutableStateOf(ExamType.HALF_YEARLY) }
 
-  val classStudents = allStudents.filter { it.classLevel == selectedClass }
-  val classSubjects = SchoolConstants.subjectsForClass(selectedClass)
+  val effectiveClass = if (lockedToClassAndStudent) initialClass else selectedClass
+  val classStudents = allStudents.filter { it.classLevel == effectiveClass }
+  val classSubjects = SchoolConstants.subjectsForClass(effectiveClass)
   val classMarks =
-    allMarks.filter { it.classLevel == selectedClass && it.examType == selectedExam.id }
-  val classHistory = allMarkHistory.filter { it.classLevel == selectedClass }
+    allMarks.filter { it.classLevel == effectiveClass && it.examType == selectedExam.id }
+  val classHistory = allMarkHistory.filter { it.classLevel == effectiveClass }
 
   Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
     Card(
@@ -514,7 +524,7 @@ fun MarkHistoryView(
           )
           Column {
             Text(
-              text = "Mark History — ${SchoolConstants.classDisplayName(selectedClass)}",
+              text = "Mark History — ${SchoolConstants.classDisplayName(effectiveClass)}",
               style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.Bold,
             )
@@ -526,18 +536,20 @@ fun MarkHistoryView(
           }
         }
 
-        Text("Select Class", style = MaterialTheme.typography.labelMedium)
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          SchoolConstants.CLASSES.forEach { cls ->
-            FilterChip(
-              selected = selectedClass == cls,
-              onClick = { selectedClass = cls },
-              label = { Text(SchoolConstants.classDisplayName(cls)) },
-              modifier = Modifier.testTag("history_class_chip_$cls"),
-            )
+        if (!lockedToClassAndStudent) {
+          Text("Select Class", style = MaterialTheme.typography.labelMedium)
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            SchoolConstants.CLASSES.forEach { cls ->
+              FilterChip(
+                selected = effectiveClass == cls,
+                onClick = { selectedClass = cls },
+                label = { Text(SchoolConstants.classDisplayName(cls)) },
+                modifier = Modifier.testTag("history_class_chip_$cls"),
+              )
+            }
           }
         }
 
@@ -562,7 +574,7 @@ fun MarkHistoryView(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
       ) {
         Text(
-          text = "No students found in ${SchoolConstants.classDisplayName(selectedClass)}.",
+          text = "No students found in ${SchoolConstants.classDisplayName(effectiveClass)}.",
           style = MaterialTheme.typography.bodyMedium,
           modifier = Modifier.padding(16.dp),
         )
@@ -647,7 +659,7 @@ fun MarkHistoryView(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
       ) {
         Text(
-          text = "No saved updates yet for ${SchoolConstants.classDisplayName(selectedClass)}.",
+          text = "No saved updates yet for ${SchoolConstants.classDisplayName(effectiveClass)}.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(14.dp),
@@ -1110,6 +1122,157 @@ fun NoticeCard(
           color = MaterialTheme.colorScheme.primary,
         )
       }
+    }
+  }
+}
+
+@Composable
+fun SharedPhotoCard(
+  photo: SharedPhotoEntity,
+  canDelete: Boolean = false,
+  onDelete: (() -> Unit)? = null,
+  modifier: Modifier = Modifier,
+) {
+  val bitmap by
+    produceState<ImageBitmap?>(initialValue = null, key1 = photo.filePath) {
+      value = withContext(Dispatchers.IO) { ProfilePhotoStore.loadImageBitmapFromPath(photo.filePath) }
+    }
+
+  Card(
+    modifier = modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(18.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+  ) {
+    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier.weight(1f),
+        ) {
+          Surface(
+            shape = RoundedCornerShape(50),
+            color =
+              if (photo.targetClass == null) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+              else MaterialTheme.colorScheme.secondaryContainer,
+          ) {
+            Text(
+              text =
+                if (photo.targetClass == null) "All School (BV & C1–C8)"
+                else SchoolConstants.classDisplayName(photo.targetClass),
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color =
+                if (photo.targetClass == null) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSecondaryContainer,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+          }
+          Text(
+            text = photo.dateLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        if (canDelete && onDelete != null) {
+          IconButton(
+            onClick = onDelete,
+            modifier = Modifier.testTag("delete_shared_photo_${photo.id}"),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.DeleteOutline,
+              contentDescription = "Delete shared photo",
+              tint = StatusColors.Danger,
+            )
+          }
+        }
+      }
+
+      if (bitmap != null) {
+        Image(
+          bitmap = bitmap!!,
+          contentDescription = photo.title,
+          modifier =
+            Modifier.fillMaxWidth()
+              .height(220.dp)
+              .clip(RoundedCornerShape(14.dp)),
+          contentScale = ContentScale.Crop,
+        )
+      } else {
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .height(140.dp)
+              .clip(RoundedCornerShape(14.dp))
+              .background(MaterialTheme.colorScheme.surfaceVariant),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Filled.PhotoLibrary,
+            contentDescription = photo.title,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(36.dp),
+          )
+        }
+      }
+
+      Text(
+        text = photo.title,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      if (photo.caption.isNotBlank()) {
+        Text(
+          text = photo.caption,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      Text(
+        text = "Shared by ${photo.teacherName} (Teacher)",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Medium,
+      )
+    }
+  }
+}
+
+@Composable
+fun EmptySharedPhotoPlaceholder(classLevel: Int) {
+  Card(
+    shape = RoundedCornerShape(16.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(22.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Filled.PhotoLibrary,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(34.dp),
+      )
+      Text(
+        text = "No shared photos for ${SchoolConstants.classDisplayName(classLevel)} yet.",
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+      )
+      Text(
+        text = "Photos shared from the Teacher Share Photo tab will appear here for Students & Parents.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
   }
 }

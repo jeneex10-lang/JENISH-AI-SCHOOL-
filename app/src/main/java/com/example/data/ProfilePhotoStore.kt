@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 
 object ProfilePhotoStore {
   private fun photoFile(context: Context, role: UserRole, username: String): File {
@@ -39,6 +40,32 @@ object ProfilePhotoStore {
 
   fun clearPhoto(context: Context, role: UserRole, username: String) {
     runCatching { photoFile(context, role, username).delete() }
+  }
+
+  fun saveSharedPhotoFromUri(context: Context, uri: Uri): String? {
+    return runCatching {
+      val input = context.contentResolver.openInputStream(uri) ?: return null
+      val decoded = input.use { BitmapFactory.decodeStream(it) } ?: return null
+      val scaled = scaleDown(decoded, maxDim = 1080)
+      val dir = File(context.filesDir, "shared_photos").apply { mkdirs() }
+      val outFile = File(dir, "shared_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}.jpg")
+      FileOutputStream(outFile).use { stream ->
+        scaled.compress(Bitmap.CompressFormat.JPEG, 88, stream)
+      }
+      outFile.absolutePath
+    }.getOrNull()
+  }
+
+  fun loadImageBitmapFromPath(path: String): ImageBitmap? {
+    return runCatching {
+      val file = File(path)
+      if (!file.exists()) return null
+      BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
+    }.getOrNull()
+  }
+
+  fun deleteFilePath(path: String) {
+    runCatching { File(path).delete() }
   }
 
   private fun scaleDown(src: Bitmap, maxDim: Int): Bitmap {

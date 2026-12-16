@@ -14,6 +14,7 @@ import com.example.data.ProfilePhotoStore
 import com.example.data.SchoolConstants
 import com.example.data.SchoolDatabase
 import com.example.data.SchoolRepository
+import com.example.data.SharedPhotoEntity
 import com.example.data.StudentEntity
 import com.example.data.UserRole
 import com.example.data.UserSession
@@ -58,6 +59,13 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
 
   val allNotices: StateFlow<List<NoticeEntity>> =
     repository.allNotices.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = emptyList(),
+    )
+
+  val allSharedPhotos: StateFlow<List<SharedPhotoEntity>> =
+    repository.allSharedPhotos.stateIn(
       scope = viewModelScope,
       started = SharingStarted.WhileSubscribed(5000),
       initialValue = emptyList(),
@@ -148,6 +156,20 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
+  fun findTeacherAddedChild(
+    students: List<StudentEntity>,
+    childNameQuery: String,
+    preferredClass: Int,
+  ): StudentEntity? {
+    val normalized = childNameQuery.trim().lowercase()
+    if (normalized.isEmpty()) return null
+    return students.firstOrNull {
+      it.classLevel == preferredClass && it.name.trim().lowercase() == normalized
+    } ?: students.firstOrNull {
+      it.name.trim().lowercase() == normalized
+    }
+  }
+
   fun resolveStudentForSession(
     students: List<StudentEntity>,
     session: UserSession,
@@ -157,6 +179,9 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
       students.firstOrNull { it.id == explicitStudentId }?.let {
         return it
       }
+    }
+    if (session.role == UserRole.PARENT) {
+      return null
     }
     val classStudents = students.filter { it.classLevel == session.selectedClass }
     if (classStudents.isEmpty()) return null
@@ -267,6 +292,44 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch {
       repository.deleteNotice(noticeId)
       _statusBanner.value = "Notice removed."
+    }
+  }
+
+  fun sharePhoto(title: String, caption: String, targetClass: Int?, uri: Uri) {
+    val activeSession = _session.value ?: return
+    if (activeSession.role != UserRole.TEACHER) return
+    viewModelScope.launch {
+      val savedPath =
+        withContext(Dispatchers.IO) {
+          ProfilePhotoStore.saveSharedPhotoFromUri(getApplication(), uri)
+        }
+      if (savedPath == null) {
+        _statusBanner.value = "Could not load selected photo."
+        return@launch
+      }
+      repository.addSharedPhoto(
+        title = title,
+        caption = caption,
+        filePath = savedPath,
+        targetClass = targetClass,
+        teacherName = activeSession.username,
+      )
+      _statusBanner.value =
+        if (targetClass == null) {
+          "Photo shared with All School (Students & Parents)!"
+        } else {
+          "Photo shared with ${SchoolConstants.classDisplayName(targetClass)} Students & Parents!"
+        }
+    }
+  }
+
+  fun deleteSharedPhoto(photo: SharedPhotoEntity) {
+    val activeSession = _session.value ?: return
+    if (activeSession.role != UserRole.TEACHER) return
+    viewModelScope.launch {
+      withContext(Dispatchers.IO) { ProfilePhotoStore.deleteFilePath(photo.filePath) }
+      repository.deleteSharedPhoto(photo.id)
+      _statusBanner.value = "Shared photo removed."
     }
   }
 }

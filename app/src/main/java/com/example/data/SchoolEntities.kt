@@ -55,3 +55,15 @@ data class NoticeEntity(
   val createdAtMillis: Long,
   val dateLabel: String,
 )
+
+@Entity(tableName = "shared_photos")
+data class SharedPhotoEntity(
+  @PrimaryKey(autoGenerate = true) val id: Int = 0,
+  val title: String,
+  val caption: String,
+  val filePath: String,
+  val targetClass: Int?, // null = All School (Balvatika & Classes 1-8)
+  val teacherName: String,
+  val dateLabel: String,
+  val createdAtMillis: Long,
+)

@@ -1,8 +1,13 @@
 package com.example.ui.screens
 
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
@@ -32,6 +38,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
@@ -54,12 +61,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -70,19 +82,25 @@ import com.example.data.MarkEntity
 import com.example.data.MarkHistoryEntity
 import com.example.data.NoticeEntity
 import com.example.data.SchoolConstants
+import com.example.data.SharedPhotoEntity
 import com.example.data.StudentEntity
 import com.example.data.UserSession
 import com.example.ui.components.AccountPhotoCard
 import com.example.ui.components.AddStudentDialog
 import com.example.ui.components.DeleteStudentConfirmDialog
+import com.example.ui.components.EmptySharedPhotoPlaceholder
 import com.example.ui.components.MarkHistoryView
 import com.example.ui.components.NoticeCard
+import com.example.ui.components.SharedPhotoCard
 import com.example.ui.theme.StatusColors
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 enum class TeacherSection {
   MARKS,
   ATTENDANCE,
+  SHARE_PHOTO,
   MARK_HISTORY,
   NOTICES,
 }
@@ -95,6 +113,7 @@ fun TeacherPortalScreen(
   allMarks: List<MarkEntity>,
   allMarkHistory: List<MarkHistoryEntity>,
   allNotices: List<NoticeEntity>,
+  allSharedPhotos: List<SharedPhotoEntity>,
   selectedSection: TeacherSection,
   onSelectSection: (TeacherSection) -> Unit,
   onUpdateProfilePhoto: (Uri) -> Unit,
@@ -105,6 +124,8 @@ fun TeacherPortalScreen(
   onSaveAttendance: (classLevel: Int, attendanceMap: Map<Int, Boolean>) -> Unit,
   onPublishNotice: (title: String, message: String, targetClass: Int?, category: String) -> Unit,
   onDeleteNotice: (Int) -> Unit,
+  onSharePhoto: (title: String, caption: String, targetClass: Int?, uri: Uri) -> Unit,
+  onDeleteSharedPhoto: (SharedPhotoEntity) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   if (selectedSection != TeacherSection.MARKS) {
@@ -138,6 +159,12 @@ fun TeacherPortalScreen(
           onAddStudent = onAddStudent,
           onDeleteStudent = onDeleteStudent,
           onSaveAttendance = onSaveAttendance,
+        )
+      TeacherSection.SHARE_PHOTO ->
+        TeacherSharePhotoComposer(
+          allSharedPhotos = allSharedPhotos,
+          onSharePhoto = onSharePhoto,
+          onDeleteSharedPhoto = onDeleteSharedPhoto,
         )
       TeacherSection.MARK_HISTORY ->
         LazyColumn(
@@ -894,5 +921,201 @@ private fun StepBadgeHeader(stepNumber: Int, label: String) {
       style = MaterialTheme.typography.titleSmall,
       fontWeight = FontWeight.Bold,
     )
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TeacherSharePhotoComposer(
+  allSharedPhotos: List<SharedPhotoEntity>,
+  onSharePhoto: (title: String, caption: String, targetClass: Int?, uri: Uri) -> Unit,
+  onDeleteSharedPhoto: (SharedPhotoEntity) -> Unit,
+) {
+  val context = LocalContext.current
+  var targetClass by rememberSaveable { mutableStateOf<Int?>(null) }
+  var title by rememberSaveable { mutableStateOf("") }
+  var caption by rememberSaveable { mutableStateOf("") }
+  var pickedUriString by rememberSaveable { mutableStateOf<String?>(null) }
+  val pickedUri = pickedUriString?.let(Uri::parse)
+
+  val previewBitmap by
+    produceState<ImageBitmap?>(initialValue = null, key1 = pickedUriString) {
+      value =
+        if (pickedUri == null) null
+        else {
+          withContext(Dispatchers.IO) {
+            runCatching {
+              context.contentResolver.openInputStream(pickedUri)?.use { stream ->
+                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+              }
+            }.getOrNull()
+          }
+        }
+    }
+
+  val photoPickerLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.PickVisualMedia(),
+      onResult = { uri -> if (uri != null) pickedUriString = uri.toString() },
+    )
+
+  val filteredPhotos =
+    if (targetClass == null) allSharedPhotos
+    else allSharedPhotos.filter { it.targetClass == null || it.targetClass == targetClass }
+
+  LazyColumn(
+    modifier = Modifier.fillMaxSize().widthIn(max = 860.dp),
+    contentPadding = PaddingValues(16.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+  ) {
+    item {
+      Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+      ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.PhotoLibrary,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Column {
+              Text(
+                text = "Share Photo",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+              )
+              Text(
+                text = "Photos shared here appear in Student & Parent accounts.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+
+          StepBadgeHeader(stepNumber = 1, label = "Select Audience (All School or Specific Class)")
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            FilterChip(
+              selected = targetClass == null,
+              onClick = { targetClass = null },
+              label = { Text("All School (All Classes)") },
+              modifier = Modifier.testTag("share_photo_target_all"),
+            )
+            SchoolConstants.CLASSES.forEach { cls ->
+              FilterChip(
+                selected = targetClass == cls,
+                onClick = { targetClass = cls },
+                label = { Text(SchoolConstants.classDisplayName(cls)) },
+                modifier = Modifier.testTag("share_photo_target_class_$cls"),
+              )
+            }
+          }
+
+          StepBadgeHeader(stepNumber = 2, label = "Photo Title & Details")
+          OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("Photo Title (e.g., Science Activity)") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().testTag("share_photo_title_input"),
+          )
+          OutlinedTextField(
+            value = caption,
+            onValueChange = { caption = it },
+            label = { Text("Caption / Note (Optional)") },
+            minLines = 2,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().testTag("share_photo_caption_input"),
+          )
+
+          StepBadgeHeader(stepNumber = 3, label = "Choose Photo & Share")
+          OutlinedButton(
+            onClick = {
+              photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+              )
+            },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("choose_share_photo_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.AddAPhoto,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(if (pickedUri == null) "Select Photo from Gallery" else "Change Selected Photo")
+          }
+
+          if (previewBitmap != null) {
+            Image(
+              bitmap = previewBitmap!!,
+              contentDescription = "Selected photo preview",
+              modifier =
+                Modifier.fillMaxWidth()
+                  .height(200.dp)
+                  .clip(RoundedCornerShape(14.dp)),
+              contentScale = ContentScale.Crop,
+            )
+          }
+
+          Button(
+            onClick = {
+              val uri = pickedUri ?: return@Button
+              onSharePhoto(title.ifBlank { "Class Photo" }, caption, targetClass, uri)
+              title = ""
+              caption = ""
+              pickedUriString = null
+            },
+            enabled = pickedUri != null,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("submit_share_photo_button"),
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.Send,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text =
+                if (targetClass == null) "Share Photo to All School"
+                else "Share Photo to ${SchoolConstants.classDisplayName(targetClass!!)}",
+              fontWeight = FontWeight.Bold,
+            )
+          }
+        }
+      }
+    }
+
+    item {
+      SectionTitleRow(
+        title = "Shared Photos",
+        count = filteredPhotos.size,
+        icon = Icons.Filled.PhotoLibrary,
+      )
+    }
+
+    if (filteredPhotos.isEmpty()) {
+      item { EmptySharedPhotoPlaceholder(classLevel = targetClass ?: 0) }
+    } else {
+      items(filteredPhotos, key = { "teacher_shared_photo_${it.id}" }) { photo ->
+        SharedPhotoCard(
+          photo = photo,
+          canDelete = true,
+          onDelete = { onDeleteSharedPhoto(photo) },
+        )
+      }
+    }
   }
 }

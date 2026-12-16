@@ -31,7 +31,7 @@ object SchoolConstants {
   const val SCHOOL_NAME = "BARAVALA BAVAL PRI SCHOOL"
   const val CREDIT_BADGE = "MADE JENI\$H"
   const val APP_PASSWORD = "BARAVALA AI"
-  const val STUDENT_PASSWORD = "BARAVALA AI"
+  const val STUDENT_PASSWORD = "JENISH"
   const val PARENT_PASSWORD = "APP BY JENISH"
   const val TEACHER_PASSWORD = "MADE BY JENISH"
   const val ADMIN_PASSWORD = "JENISH AI ADMIN"
@@ -63,7 +63,8 @@ object SchoolConstants {
     }
 
   fun isValidPasswordForRole(role: UserRole, password: String): Boolean =
-    password == APP_PASSWORD || password == requiredPasswordForRole(role)
+    if (role == UserRole.STUDENT) password == STUDENT_PASSWORD
+    else password == APP_PASSWORD || password == requiredPasswordForRole(role)
 }
 
 data class UserSession(

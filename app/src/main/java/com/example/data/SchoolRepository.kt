@@ -11,6 +11,7 @@ class SchoolRepository(private val schoolDao: SchoolDao) {
   val allMarks: Flow<List<MarkEntity>> = schoolDao.observeAllMarks()
   val allMarkHistory: Flow<List<MarkHistoryEntity>> = schoolDao.observeAllMarkHistory()
   val allNotices: Flow<List<NoticeEntity>> = schoolDao.observeAllNotices()
+  val allSharedPhotos: Flow<List<SharedPhotoEntity>> = schoolDao.observeAllSharedPhotos()
 
   suspend fun ensureSeeded() {
     seedMutex.withLock {
@@ -141,5 +142,30 @@ class SchoolRepository(private val schoolDao: SchoolDao) {
 
   suspend fun deleteNotice(noticeId: Int) {
     schoolDao.deleteNoticeById(noticeId)
+  }
+
+  suspend fun addSharedPhoto(
+    title: String,
+    caption: String,
+    filePath: String,
+    targetClass: Int?,
+    teacherName: String,
+  ) {
+    val now = System.currentTimeMillis()
+    val entity =
+      SharedPhotoEntity(
+        title = title.trim().ifBlank { "Class Photo" },
+        caption = caption.trim(),
+        filePath = filePath,
+        targetClass = targetClass,
+        teacherName = teacherName.ifBlank { "Teacher" },
+        dateLabel = AcademicUtils.formatTimeStamp(now),
+        createdAtMillis = now,
+      )
+    schoolDao.insertSharedPhoto(entity)
+  }
+
+  suspend fun deleteSharedPhoto(photoId: Int) {
+    schoolDao.deleteSharedPhotoById(photoId)
   }
 }

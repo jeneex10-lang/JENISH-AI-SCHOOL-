@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -58,17 +59,21 @@ import com.example.data.MarkEntity
 import com.example.data.MarkHistoryEntity
 import com.example.data.NoticeEntity
 import com.example.data.SchoolConstants
+import com.example.data.SharedPhotoEntity
 import com.example.data.StudentEntity
 import com.example.data.UserSession
 import com.example.ui.components.CircularAttendanceGauge
+import com.example.ui.components.EmptySharedPhotoPlaceholder
 import com.example.ui.components.MarkHistoryView
 import com.example.ui.components.NoticeCard
+import com.example.ui.components.SharedPhotoCard
 import com.example.ui.theme.StatusColors
 import java.util.Locale
 
 enum class StudentSection {
   OVERVIEW,
   ATTENDANCE,
+  PHOTOS,
   MARK_HISTORY,
   NOTICES,
 }
@@ -82,6 +87,7 @@ fun StudentPortalScreen(
   marks: List<MarkEntity>,
   allMarkHistory: List<MarkHistoryEntity>,
   notices: List<NoticeEntity>,
+  sharedPhotos: List<SharedPhotoEntity>,
   selectedSection: StudentSection,
   onSelectSection: (StudentSection) -> Unit,
   selectedStudentId: Int?,
@@ -112,6 +118,8 @@ fun StudentPortalScreen(
   val lastDate = student?.lastAttendanceDate?.ifBlank { AcademicUtils.todayDateFormatted() } ?: AcademicUtils.todayDateFormatted()
   val classNotices =
     notices.filter { it.targetClass == null || it.targetClass == session.selectedClass }
+  val classPhotos =
+    sharedPhotos.filter { it.targetClass == null || it.targetClass == session.selectedClass }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
@@ -154,6 +162,18 @@ fun StudentPortalScreen(
               onOpenCalendar = { onSelectSection(StudentSection.ATTENDANCE) },
             )
           }
+          if (classPhotos.isNotEmpty()) {
+            item {
+              SectionTitleRow(
+                title = "Shared Photos from Teacher",
+                count = classPhotos.size,
+                icon = Icons.Filled.PhotoLibrary,
+              )
+            }
+            items(classPhotos.take(2), key = { "student_overview_photo_${it.id}" }) { photo ->
+              SharedPhotoCard(photo = photo)
+            }
+          }
           item {
             SectionTitleRow(
               title = "${SchoolConstants.classDisplayName(session.selectedClass)} & School Notices",
@@ -164,7 +184,9 @@ fun StudentPortalScreen(
           if (classNotices.isEmpty()) {
             item { EmptyNoticePlaceholder(classLevel = session.selectedClass) }
           } else {
-            items(classNotices.take(3), key = { it.id }) { notice -> NoticeCard(notice = notice) }
+            items(classNotices.take(3), key = { "student_overview_notice_${it.id}" }) { notice ->
+              NoticeCard(notice = notice)
+            }
           }
         }
         StudentSection.ATTENDANCE -> {
@@ -176,6 +198,22 @@ fun StudentPortalScreen(
               attendanceCsv = attendanceCsv,
               classLevel = session.selectedClass,
             )
+          }
+        }
+        StudentSection.PHOTOS -> {
+          item {
+            SectionTitleRow(
+              title = "Shared Photos (${SchoolConstants.classDisplayName(session.selectedClass)})",
+              count = classPhotos.size,
+              icon = Icons.Filled.PhotoLibrary,
+            )
+          }
+          if (classPhotos.isEmpty()) {
+            item { EmptySharedPhotoPlaceholder(classLevel = session.selectedClass) }
+          } else {
+            items(classPhotos, key = { "student_gallery_photo_${it.id}" }) { photo ->
+              SharedPhotoCard(photo = photo)
+            }
           }
         }
         StudentSection.MARK_HISTORY -> {
@@ -199,7 +237,9 @@ fun StudentPortalScreen(
           if (classNotices.isEmpty()) {
             item { EmptyNoticePlaceholder(classLevel = session.selectedClass) }
           } else {
-            items(classNotices, key = { it.id }) { notice -> NoticeCard(notice = notice) }
+            items(classNotices, key = { "student_all_notice_${it.id}" }) { notice ->
+              NoticeCard(notice = notice)
+            }
           }
         }
       }

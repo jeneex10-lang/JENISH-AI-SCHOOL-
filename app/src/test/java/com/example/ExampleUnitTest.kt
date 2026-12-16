@@ -6,14 +6,17 @@ import com.example.data.SchoolConstants
 import com.example.data.SchoolSeedData
 import com.example.data.UserRole
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExampleUnitTest {
   @Test
   fun schoolConstants_enforcePasswordsBalvatikaAndClassSubjects() {
+    assertEquals("JENISH", SchoolConstants.STUDENT_PASSWORD)
     assertEquals("BARAVALA AI", SchoolConstants.APP_PASSWORD)
-    assertTrue(SchoolConstants.isValidPasswordForRole(UserRole.STUDENT, "BARAVALA AI"))
+    assertTrue(SchoolConstants.isValidPasswordForRole(UserRole.STUDENT, "JENISH"))
+    assertFalse(SchoolConstants.isValidPasswordForRole(UserRole.STUDENT, "BARAVALA AI"))
     assertTrue(SchoolConstants.isValidPasswordForRole(UserRole.PARENT, "BARAVALA AI"))
     assertTrue(SchoolConstants.isValidPasswordForRole(UserRole.TEACHER, "BARAVALA AI"))
     assertTrue(SchoolConstants.isValidPasswordForRole(UserRole.ADMIN, "BARAVALA AI"))

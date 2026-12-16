@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +51,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.MarkEntity
 import com.example.data.MarkHistoryEntity
 import com.example.data.NoticeEntity
+import com.example.data.SharedPhotoEntity
 import com.example.data.StudentEntity
 import com.example.data.UserRole
 import com.example.data.UserSession
@@ -97,6 +99,7 @@ fun BaravalaSchoolApp(viewModel: SchoolViewModel) {
   val allMarks by viewModel.allMarks.collectAsStateWithLifecycle()
   val allMarkHistory by viewModel.allMarkHistory.collectAsStateWithLifecycle()
   val allNotices by viewModel.allNotices.collectAsStateWithLifecycle()
+  val allSharedPhotos by viewModel.allSharedPhotos.collectAsStateWithLifecycle()
 
   LaunchedEffect(statusBanner) {
     if (statusBanner != null) {
@@ -125,6 +128,7 @@ fun BaravalaSchoolApp(viewModel: SchoolViewModel) {
     allMarks = allMarks,
     allMarkHistory = allMarkHistory,
     allNotices = allNotices,
+    allSharedPhotos = allSharedPhotos,
     viewModel = viewModel,
   )
 }
@@ -138,6 +142,7 @@ private fun AuthenticatedShell(
   allMarks: List<MarkEntity>,
   allMarkHistory: List<MarkHistoryEntity>,
   allNotices: List<NoticeEntity>,
+  allSharedPhotos: List<SharedPhotoEntity>,
   viewModel: SchoolViewModel,
 ) {
   var studentSection by rememberSaveable(session) { mutableStateOf(StudentSection.OVERVIEW) }
@@ -159,6 +164,7 @@ private fun AuthenticatedShell(
         listOf(
           NavDestination("Overview", Icons.Filled.School, "nav_student_overview"),
           NavDestination("Attend", Icons.Filled.CalendarMonth, "nav_student_attendance"),
+          NavDestination("Photos", Icons.Filled.PhotoLibrary, "nav_student_photos"),
           NavDestination("History", Icons.Filled.History, "nav_student_history"),
           NavDestination("Notices", Icons.Filled.Campaign, "nav_student_notices"),
         )
@@ -167,6 +173,7 @@ private fun AuthenticatedShell(
         listOf(
           NavDestination("Marks", Icons.Filled.EditNote, "nav_teacher_marks"),
           NavDestination("Attend", Icons.Filled.FactCheck, "nav_teacher_attendance"),
+          NavDestination("Share", Icons.Filled.PhotoLibrary, "nav_teacher_share_photo"),
           NavDestination("History", Icons.Filled.History, "nav_teacher_history"),
           NavDestination("Notices", Icons.Filled.Campaign, "nav_teacher_notices"),
         )
@@ -261,6 +268,7 @@ private fun AuthenticatedShell(
                 marks = allMarks,
                 allMarkHistory = allMarkHistory,
                 notices = allNotices,
+                sharedPhotos = allSharedPhotos,
                 selectedSection = studentSection,
                 onSelectSection = { studentSection = it },
                 selectedStudentId = activeStudent?.id,
@@ -269,26 +277,13 @@ private fun AuthenticatedShell(
             UserRole.PARENT ->
               ParentPortalScreen(
                 session = session,
-                student = activeStudent,
                 allStudents = allStudents,
                 marks = allMarks,
                 allMarkHistory = allMarkHistory,
                 notices = allNotices,
-                selectedStudentId = activeStudent?.id,
-                onSelectStudentId = { selectedStudentId = it },
-                onAddOrLinkChild = { childName, chosenClass, parentName ->
-                  val existing =
-                    allStudents.firstOrNull {
-                      it.classLevel == chosenClass &&
-                        it.name.equals(childName.trim(), ignoreCase = true)
-                    }
-                  if (existing != null) {
-                    selectedStudentId = existing.id
-                  } else {
-                    viewModel.addStudent(childName, chosenClass, parentName) { created ->
-                      selectedStudentId = created.id
-                    }
-                  }
+                sharedPhotos = allSharedPhotos,
+                onLookupChild = { childQuery, preferredClass ->
+                  viewModel.findTeacherAddedChild(allStudents, childQuery, preferredClass)
                 },
               )
             UserRole.TEACHER ->
@@ -299,6 +294,7 @@ private fun AuthenticatedShell(
                 allMarks = allMarks,
                 allMarkHistory = allMarkHistory,
                 allNotices = allNotices,
+                allSharedPhotos = allSharedPhotos,
                 selectedSection = teacherSection,
                 onSelectSection = { teacherSection = it },
                 onUpdateProfilePhoto = viewModel::updateProfilePhoto,
@@ -309,6 +305,8 @@ private fun AuthenticatedShell(
                 onSaveAttendance = viewModel::saveClassAttendance,
                 onPublishNotice = viewModel::publishNotice,
                 onDeleteNotice = viewModel::deleteNotice,
+                onSharePhoto = viewModel::sharePhoto,
+                onDeleteSharedPhoto = viewModel::deleteSharedPhoto,
               )
             UserRole.ADMIN ->
               AdminPortalScreen(

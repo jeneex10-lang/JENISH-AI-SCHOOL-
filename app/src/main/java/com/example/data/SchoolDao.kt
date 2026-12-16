@@ -59,4 +59,13 @@ interface SchoolDao {
 
   @Query("DELETE FROM notices WHERE id = :noticeId")
   suspend fun deleteNoticeById(noticeId: Int)
+
+  @Query("SELECT * FROM shared_photos ORDER BY createdAtMillis DESC")
+  fun observeAllSharedPhotos(): Flow<List<SharedPhotoEntity>>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertSharedPhoto(photo: SharedPhotoEntity): Long
+
+  @Query("DELETE FROM shared_photos WHERE id = :photoId")
+  suspend fun deleteSharedPhotoById(photoId: Int)
 }
