@@ -341,38 +341,6 @@ private fun StudentProfileCard(
             modifier = Modifier.weight(1f),
           )
         }
-
-        if (classStudents.size > 1) {
-          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-              text = "${SchoolConstants.classDisplayName(classLevel)} Roster Sync:",
-              style = MaterialTheme.typography.labelSmall,
-              color = Color.White.copy(alpha = 0.85f),
-            )
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              classStudents.forEach { classmate ->
-                val isSelected = classmate.id == activeStudentId
-                Surface(
-                  onClick = { onSelectStudentId(classmate.id) },
-                  shape = RoundedCornerShape(50),
-                  color = if (isSelected) Color.White else Color.White.copy(alpha = 0.16f),
-                  modifier = Modifier.testTag("student_roster_chip_${classmate.rollNo}"),
-                ) {
-                  Text(
-                    text = "${classmate.rollNo}. ${classmate.name.substringBefore(" ")}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                  )
-                }
-              }
-            }
-          }
-        }
       }
     }
   }

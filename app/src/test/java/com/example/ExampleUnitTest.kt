@@ -82,4 +82,14 @@ class ExampleUnitTest {
     assertEquals("A", AcademicUtils.gradeForPercentage(85f))
     assertEquals("B+", AcademicUtils.gradeForPercentage(74f))
   }
+
+  @Test
+  fun seedTeachers_andCustomPasswordDefaults_areInitializedCleanly() {
+    val teachers = SchoolSeedData.buildInitialTeachers()
+    assertTrue(teachers.any { it.username == "Ms. Patel" })
+    assertTrue(teachers.all { it.customPassword == null })
+
+    val students = SchoolSeedData.buildStudents()
+    assertTrue(students.all { it.customPassword == null })
+  }
 }

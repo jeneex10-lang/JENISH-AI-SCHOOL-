@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -8,13 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,16 +22,20 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FamilyRestroom
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,6 +57,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.AcademicUtils
@@ -77,28 +83,27 @@ import java.util.Locale
 @Composable
 fun ParentPortalScreen(
   session: UserSession,
-  allStudents: List<StudentEntity>,
+  verifiedChild: StudentEntity?,
+  parentChildError: String?,
   marks: List<MarkEntity>,
   allMarkHistory: List<MarkHistoryEntity>,
   notices: List<NoticeEntity>,
   sharedPhotos: List<SharedPhotoEntity>,
-  onLookupChild: (childNameQuery: String, preferredClass: Int) -> StudentEntity?,
+  onClearChildError: () -> Unit,
+  onVerifyChild: (childNameQuery: String, childPassword: String, preferredClass: Int) -> Unit,
+  onClearVerifiedChild: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val focusManager = LocalFocusManager.current
   var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=Results, 1=Attendance, 2=History, 3=Notices, 4=Photos
   var selectedExam by rememberSaveable { mutableStateOf(ExamType.HALF_YEARLY) }
-  var childNameInput by rememberSaveable(session) { mutableStateOf("") }
-  var submittedChildName by rememberSaveable(session) { mutableStateOf("") }
+  var childNameInput by rememberSaveable(session) { mutableStateOf(verifiedChild?.name.orEmpty()) }
+  var childPasswordInput by rememberSaveable(session) { mutableStateOf("") }
+  var showChildPassword by rememberSaveable { mutableStateOf(false) }
 
   if (selectedTab != 0) {
     BackHandler { selectedTab = 0 }
   }
-
-  // Strictly resolve ONLY the student added by the Teacher matching the Parent's entered child name
-  val matchedChild =
-    if (submittedChildName.isBlank()) null
-    else onLookupChild(submittedChildName, session.selectedClass)
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
@@ -106,7 +111,7 @@ fun ParentPortalScreen(
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      // Child Name Lookup Card (Parent enters child's name; only Teacher-added child is unlocked)
+      // Child Name + Child Password Verification Card
       item {
         Card(
           shape = RoundedCornerShape(20.dp),
@@ -129,12 +134,13 @@ fun ParentPortalScreen(
               )
               Column {
                 Text(
-                  text = "Enter Your Child's Name",
+                  text = "Enter Child's Name & Password",
                   style = MaterialTheme.typography.titleMedium,
                   fontWeight = FontWeight.Bold,
                 )
                 Text(
-                  text = "Enter the exact student name added by your Teacher to view only your child's report & photos.",
+                  text =
+                    "Enter the exact student name added by Teacher along with your child's password to view only your child's data.",
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -143,21 +149,77 @@ fun ParentPortalScreen(
 
             OutlinedTextField(
               value = childNameInput,
-              onValueChange = { childNameInput = it },
+              onValueChange = {
+                childNameInput = it
+                onClearChildError()
+              },
               label = { Text("Child's Full Name (Added by Teacher)") },
-              placeholder = { Text("e.g., Aarav Patel") },
+              placeholder = { Text("e.g., Jenish Padaya") },
               singleLine = true,
-              keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+              keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.fillMaxWidth().testTag("parent_child_name_input"),
+            )
+
+            OutlinedTextField(
+              value = childPasswordInput,
+              onValueChange = {
+                childPasswordInput = it
+                onClearChildError()
+              },
+              label = { Text("Child's Password") },
+              placeholder = { Text("Enter child's student password") },
+              leadingIcon = { Icon(imageVector = Icons.Filled.Lock, contentDescription = null) },
+              trailingIcon = {
+                IconButton(onClick = { showChildPassword = !showChildPassword }) {
+                  Icon(
+                    imageVector =
+                      if (showChildPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    contentDescription = if (showChildPassword) "Hide password" else "Show password",
+                  )
+                }
+              },
+              visualTransformation =
+                if (showChildPassword) VisualTransformation.None else PasswordVisualTransformation(),
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Search),
               keyboardActions =
                 KeyboardActions(
                   onSearch = {
                     focusManager.clearFocus()
-                    submittedChildName = childNameInput.trim()
+                    onVerifyChild(childNameInput, childPasswordInput, session.selectedClass)
                   }
                 ),
               shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.fillMaxWidth().testTag("parent_child_name_input"),
+              modifier = Modifier.fillMaxWidth().testTag("parent_child_password_input"),
             )
+
+            AnimatedVisibility(visible = parentChildError != null) {
+              Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = StatusColors.DangerBg,
+                border = BorderStroke(1.dp, StatusColors.Danger.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth().testTag("parent_child_error_banner"),
+              ) {
+                Row(
+                  modifier = Modifier.padding(10.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.ErrorOutline,
+                    contentDescription = null,
+                    tint = StatusColors.Danger,
+                  )
+                  Text(
+                    text = parentChildError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = StatusColors.Danger,
+                  )
+                }
+              }
+            }
 
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -166,19 +228,20 @@ fun ParentPortalScreen(
               Button(
                 onClick = {
                   focusManager.clearFocus()
-                  submittedChildName = childNameInput.trim()
+                  onVerifyChild(childNameInput, childPasswordInput, session.selectedClass)
                 },
-                enabled = childNameInput.isNotBlank(),
+                enabled = childNameInput.isNotBlank() && childPasswordInput.isNotEmpty(),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.weight(1f).height(48.dp).testTag("parent_find_child_button"),
               ) {
                 Text("View My Child", fontWeight = FontWeight.Bold)
               }
-              if (submittedChildName.isNotBlank()) {
+              if (verifiedChild != null) {
                 OutlinedButton(
                   onClick = {
                     childNameInput = ""
-                    submittedChildName = ""
+                    childPasswordInput = ""
+                    onClearVerifiedChild()
                   },
                   shape = RoundedCornerShape(14.dp),
                   modifier = Modifier.height(48.dp).testTag("parent_clear_child_button"),
@@ -191,7 +254,7 @@ fun ParentPortalScreen(
         }
       }
 
-      if (matchedChild == null) {
+      if (verifiedChild == null) {
         item {
           Card(
             shape = RoundedCornerShape(20.dp),
@@ -207,26 +270,18 @@ fun ParentPortalScreen(
               Icon(
                 imageVector = Icons.Filled.Lock,
                 contentDescription = null,
-                tint =
-                  if (submittedChildName.isBlank()) MaterialTheme.colorScheme.primary
-                  else StatusColors.Warning,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(38.dp),
               )
               Text(
-                text =
-                  if (submittedChildName.isBlank()) "Child Verification Required"
-                  else "Student Not Found",
+                text = "Child Verification Required",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
               )
               Text(
                 text =
-                  if (submittedChildName.isBlank()) {
-                    "Enter your child's name above to view their marks, attendance, notices, and shared teacher photos."
-                  } else {
-                    "No student named \"$submittedChildName\" was found. Only students added by the Teacher can be viewed here."
-                  },
+                  "Enter your child's name and your child's password above to unlock only their results, attendance, notices, and shared photos.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -235,8 +290,8 @@ fun ParentPortalScreen(
           }
         }
       } else {
-        val childClass = matchedChild.classLevel
-        val childMarksAll = marks.filter { it.studentId == matchedChild.id }
+        val childClass = verifiedChild.classLevel
+        val childMarksAll = marks.filter { it.studentId == verifiedChild.id }
 
         fun avgForExam(exam: ExamType): Float {
           val list = childMarksAll.filter { it.examType == exam.id }
@@ -250,9 +305,9 @@ fun ParentPortalScreen(
         val ut2Pct = avgForExam(ExamType.UNIT_TEST_2)
         val halfYrPct = avgForExam(ExamType.HALF_YEARLY)
         val growthDelta = halfYrPct - ut1Pct
-        val attendancePct = AcademicUtils.attendancePercentage(matchedChild.attendanceHistoryCsv)
+        val attendancePct = AcademicUtils.attendancePercentage(verifiedChild.attendanceHistoryCsv)
         val lastDate =
-          matchedChild.lastAttendanceDate.ifBlank { AcademicUtils.todayDateFormatted() }
+          verifiedChild.lastAttendanceDate.ifBlank { AcademicUtils.todayDateFormatted() }
         val classNotices = notices.filter { it.targetClass == null || it.targetClass == childClass }
         val classPhotos =
           sharedPhotos.filter { it.targetClass == null || it.targetClass == childClass }
@@ -264,7 +319,6 @@ fun ParentPortalScreen(
         val activePct = (activeTotal * 100f) / activeMax
         val activeGrade = AcademicUtils.gradeForPercentage(activePct)
 
-        // Child Progress Overview Hero (ONLY for matchedChild)
         item {
           Card(
             shape = RoundedCornerShape(22.dp),
@@ -306,7 +360,7 @@ fun ParentPortalScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
-                    text = "Child: ${matchedChild.name}",
+                    text = "Child: ${verifiedChild.name}",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
@@ -314,7 +368,7 @@ fun ParentPortalScreen(
                   Text(
                     text =
                       "${SchoolConstants.SCHOOL_NAME} • ${SchoolConstants.classDisplayName(childClass)} • Roll No. ${
-                        matchedChild.rollNo.toString().padStart(2, '0')
+                        verifiedChild.rollNo.toString().padStart(2, '0')
                       }",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.88f),
@@ -387,7 +441,6 @@ fun ParentPortalScreen(
           }
         }
 
-        // Performance Growth Chart
         item {
           Card(
             shape = RoundedCornerShape(20.dp),
@@ -452,7 +505,6 @@ fun ParentPortalScreen(
           }
         }
 
-        // Quick Switching Tabs: Results, Attendance, History, Notices, Photos
         item {
           Card(
             shape = RoundedCornerShape(16.dp),
@@ -515,9 +567,9 @@ fun ParentPortalScreen(
             item {
               AttendanceCalendarCard(
                 attendancePct = attendancePct,
-                isPresentToday = matchedChild.isPresentToday,
+                isPresentToday = verifiedChild.isPresentToday,
                 lastDate = lastDate,
-                attendanceCsv = matchedChild.attendanceHistoryCsv,
+                attendanceCsv = verifiedChild.attendanceHistoryCsv,
                 classLevel = childClass,
               )
             }
@@ -526,9 +578,9 @@ fun ParentPortalScreen(
             item {
               MarkHistoryView(
                 initialClass = childClass,
-                allStudents = listOf(matchedChild),
+                allStudents = listOf(verifiedChild),
                 allMarks = childMarksAll,
-                allMarkHistory = allMarkHistory.filter { it.studentId == matchedChild.id },
+                allMarkHistory = allMarkHistory.filter { it.studentId == verifiedChild.id },
                 lockedToClassAndStudent = true,
               )
             }

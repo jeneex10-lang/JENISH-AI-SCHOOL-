@@ -10,12 +10,16 @@ import com.example.data.ExamType
 import com.example.data.MarkEntity
 import com.example.data.MarkHistoryEntity
 import com.example.data.NoticeEntity
+import com.example.data.PendingPasswordSetup
 import com.example.data.ProfilePhotoStore
 import com.example.data.SchoolConstants
 import com.example.data.SchoolDatabase
+import com.example.data.SchoolNotificationHelper
 import com.example.data.SchoolRepository
+import com.example.data.SessionStore
 import com.example.data.SharedPhotoEntity
 import com.example.data.StudentEntity
+import com.example.data.TeacherEntity
 import com.example.data.UserRole
 import com.example.data.UserSession
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,52 +35,24 @@ import kotlinx.coroutines.withContext
 class SchoolViewModel(application: Application) : AndroidViewModel(application) {
   private val repository: SchoolRepository
 
-  init {
-    val dao = SchoolDatabase.getDatabase(application).schoolDao()
-    repository = SchoolRepository(dao)
-    viewModelScope.launch { repository.ensureSeeded() }
-  }
-
-  val allStudents: StateFlow<List<StudentEntity>> =
-    repository.allStudents.stateIn(
-      scope = viewModelScope,
-      started = SharingStarted.WhileSubscribed(5000),
-      initialValue = emptyList(),
-    )
-
-  val allMarks: StateFlow<List<MarkEntity>> =
-    repository.allMarks.stateIn(
-      scope = viewModelScope,
-      started = SharingStarted.WhileSubscribed(5000),
-      initialValue = emptyList(),
-    )
-
-  val allMarkHistory: StateFlow<List<MarkHistoryEntity>> =
-    repository.allMarkHistory.stateIn(
-      scope = viewModelScope,
-      started = SharingStarted.WhileSubscribed(5000),
-      initialValue = emptyList(),
-    )
-
-  val allNotices: StateFlow<List<NoticeEntity>> =
-    repository.allNotices.stateIn(
-      scope = viewModelScope,
-      started = SharingStarted.WhileSubscribed(5000),
-      initialValue = emptyList(),
-    )
-
-  val allSharedPhotos: StateFlow<List<SharedPhotoEntity>> =
-    repository.allSharedPhotos.stateIn(
-      scope = viewModelScope,
-      started = SharingStarted.WhileSubscribed(5000),
-      initialValue = emptyList(),
-    )
+  val allStudents: StateFlow<List<StudentEntity>>
+  val allMarks: StateFlow<List<MarkEntity>>
+  val allMarkHistory: StateFlow<List<MarkHistoryEntity>>
+  val allNotices: StateFlow<List<NoticeEntity>>
+  val allSharedPhotos: StateFlow<List<SharedPhotoEntity>>
+  val allTeachers: StateFlow<List<TeacherEntity>>
 
   private val _session = MutableStateFlow<UserSession?>(null)
   val session: StateFlow<UserSession?> = _session.asStateFlow()
 
+  private val _pendingPasswordSetup = MutableStateFlow<PendingPasswordSetup?>(null)
+  val pendingPasswordSetup: StateFlow<PendingPasswordSetup?> = _pendingPasswordSetup.asStateFlow()
+
   private val _loginError = MutableStateFlow<String?>(null)
   val loginError: StateFlow<String?> = _loginError.asStateFlow()
+
+  private val _passwordSetupError = MutableStateFlow<String?>(null)
+  val passwordSetupError: StateFlow<String?> = _passwordSetupError.asStateFlow()
 
   private val _statusBanner = MutableStateFlow<String?>(null)
   val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
@@ -83,12 +60,89 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
   private val _profilePhoto = MutableStateFlow<ImageBitmap?>(null)
   val profilePhoto: StateFlow<ImageBitmap?> = _profilePhoto.asStateFlow()
 
+  private val _verifiedParentChildId = MutableStateFlow<Int?>(null)
+  val verifiedParentChildId: StateFlow<Int?> = _verifiedParentChildId.asStateFlow()
+
+  private val _parentChildError = MutableStateFlow<String?>(null)
+  val parentChildError: StateFlow<String?> = _parentChildError.asStateFlow()
+
+  init {
+    val dao = SchoolDatabase.getDatabase(application).schoolDao()
+    repository = SchoolRepository(dao)
+
+    allStudents =
+      repository.allStudents.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+      )
+    allMarks =
+      repository.allMarks.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+      )
+    allMarkHistory =
+      repository.allMarkHistory.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+      )
+    allNotices =
+      repository.allNotices.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+      )
+    allSharedPhotos =
+      repository.allSharedPhotos.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+      )
+    allTeachers =
+      repository.allTeachers.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+      )
+
+    SchoolNotificationHelper.ensureChannel(application)
+
+    // Restore persistent session across app restarts
+    val savedSession = SessionStore.loadSession(application)
+    if (savedSession != null) {
+      _session.value = savedSession
+      if (savedSession.role == UserRole.PARENT) {
+        _verifiedParentChildId.value = SessionStore.loadVerifiedChildId(application)
+      }
+      if (savedSession.role == UserRole.TEACHER) {
+        viewModelScope.launch {
+          _profilePhoto.value =
+            withContext(Dispatchers.IO) {
+              ProfilePhotoStore.loadPhoto(application, savedSession.role, savedSession.username)
+            }
+        }
+      }
+    }
+
+    viewModelScope.launch { repository.ensureSeeded() }
+  }
+
   fun clearLoginError() {
     _loginError.value = null
   }
 
+  fun clearPasswordSetupError() {
+    _passwordSetupError.value = null
+  }
+
   fun clearStatusBanner() {
     _statusBanner.value = null
+  }
+
+  fun clearParentChildError() {
+    _parentChildError.value = null
   }
 
   fun login(username: String, password: String, role: UserRole, selectedClass: Int?) {
@@ -97,34 +151,219 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
       _loginError.value = "Please enter your username to continue."
       return
     }
-    if (!SchoolConstants.isValidPasswordForRole(role, password)) {
-      _loginError.value = "Invalid password! Please enter the correct password."
-      return
-    }
     if (selectedClass == null || selectedClass !in SchoolConstants.CLASSES) {
       _loginError.value = "Please select a valid class (Balvatika or Class 1 to Class 8)."
       return
     }
-    _loginError.value = null
-    val newSession = UserSession(username = trimmedName, role = role, selectedClass = selectedClass)
-    _session.value = newSession
+
     viewModelScope.launch {
-      _profilePhoto.value =
-        if (role == UserRole.TEACHER) {
-          withContext(Dispatchers.IO) {
-            ProfilePhotoStore.loadPhoto(getApplication(), role, trimmedName)
+      repository.ensureSeeded()
+
+      when (role) {
+        UserRole.ADMIN -> {
+          if (password != SchoolConstants.ADMIN_PASSWORD) {
+            _loginError.value = "Invalid password! Please enter the correct Admin password."
+            return@launch
           }
-        } else {
-          null
+          completeSessionLogin(
+            UserSession(username = trimmedName, role = UserRole.ADMIN, selectedClass = selectedClass)
+          )
         }
+
+        UserRole.TEACHER -> {
+          val teachers = repository.allTeachers.first()
+          val teacher =
+            teachers.firstOrNull { it.username.trim().equals(trimmedName, ignoreCase = true) }
+          if (teacher == null) {
+            _loginError.value =
+              "Teacher username \"$trimmedName\" not found! Ask Admin to add this teacher username first."
+            return@launch
+          }
+          val customPass = teacher.customPassword
+          if (customPass != null) {
+            if (password != customPass) {
+              _loginError.value =
+                "Invalid password! Enter the personal password created for ${teacher.username}."
+              return@launch
+            }
+            completeSessionLogin(
+              UserSession(
+                username = teacher.username,
+                role = UserRole.TEACHER,
+                selectedClass = selectedClass,
+              )
+            )
+          } else {
+            if (password != SchoolConstants.TEACHER_PASSWORD) {
+              _loginError.value = "Invalid password! Please enter the correct Teacher password."
+              return@launch
+            }
+            _loginError.value = null
+            _passwordSetupError.value = null
+            _pendingPasswordSetup.value =
+              PendingPasswordSetup(
+                username = teacher.username,
+                role = UserRole.TEACHER,
+                selectedClass = selectedClass,
+                entityId = teacher.id,
+              )
+          }
+        }
+
+        UserRole.STUDENT -> {
+          val students = repository.allStudents.first()
+          val studentInClass =
+            students.firstOrNull {
+              it.classLevel == selectedClass && it.name.trim().equals(trimmedName, ignoreCase = true)
+            }
+          if (studentInClass == null) {
+            val otherClass =
+              students.firstOrNull { it.name.trim().equals(trimmedName, ignoreCase = true) }
+            _loginError.value =
+              if (otherClass != null) {
+                "Student \"$trimmedName\" is added in ${SchoolConstants.classDisplayName(otherClass.classLevel)}. Please select that class."
+              } else {
+                "Student \"$trimmedName\" not found! Ask Teacher to add this student username first."
+              }
+            return@launch
+          }
+          val customPass = studentInClass.customPassword
+          if (customPass != null) {
+            if (password != customPass) {
+              _loginError.value =
+                "Invalid password! Enter the personal password created for ${studentInClass.name}."
+              return@launch
+            }
+            completeSessionLogin(
+              UserSession(
+                username = studentInClass.name,
+                role = UserRole.STUDENT,
+                selectedClass = selectedClass,
+              )
+            )
+          } else {
+            if (password != SchoolConstants.STUDENT_PASSWORD) {
+              _loginError.value = "Invalid password! Please enter the correct Student password."
+              return@launch
+            }
+            _loginError.value = null
+            _passwordSetupError.value = null
+            _pendingPasswordSetup.value =
+              PendingPasswordSetup(
+                username = studentInClass.name,
+                role = UserRole.STUDENT,
+                selectedClass = selectedClass,
+                entityId = studentInClass.id,
+              )
+          }
+        }
+
+        UserRole.PARENT -> {
+          val parentAccount = repository.getParentAccount(trimmedName)
+          if (parentAccount != null) {
+            if (password != parentAccount.customPassword) {
+              _loginError.value =
+                "Invalid password! Enter the personal password created for ${parentAccount.username}."
+              return@launch
+            }
+            completeSessionLogin(
+              UserSession(
+                username = parentAccount.username,
+                role = UserRole.PARENT,
+                selectedClass = selectedClass,
+              )
+            )
+          } else {
+            if (password != SchoolConstants.PARENT_PASSWORD) {
+              _loginError.value = "Invalid password! Please enter the correct Parent password."
+              return@launch
+            }
+            _loginError.value = null
+            _passwordSetupError.value = null
+            _pendingPasswordSetup.value =
+              PendingPasswordSetup(
+                username = trimmedName,
+                role = UserRole.PARENT,
+                selectedClass = selectedClass,
+                entityId = null,
+              )
+          }
+        }
+      }
     }
   }
 
-  fun logout() {
-    _session.value = null
+  fun cancelPasswordSetup() {
+    _pendingPasswordSetup.value = null
+    _passwordSetupError.value = null
+  }
+
+  fun completePasswordSetup(newPassword: String, confirmPassword: String) {
+    val pending = _pendingPasswordSetup.value ?: return
+    val trimmedNew = newPassword.trim()
+    if (trimmedNew.length < 4) {
+      _passwordSetupError.value = "Please create a password of at least 4 characters."
+      return
+    }
+    if (newPassword != confirmPassword) {
+      _passwordSetupError.value = "Passwords do not match. Please re-enter carefully."
+      return
+    }
+
+    viewModelScope.launch {
+      when (pending.role) {
+        UserRole.STUDENT -> {
+          val id = pending.entityId ?: return@launch
+          repository.setStudentCustomPassword(id, trimmedNew)
+        }
+        UserRole.TEACHER -> {
+          val id = pending.entityId ?: return@launch
+          repository.setTeacherCustomPassword(id, trimmedNew)
+        }
+        UserRole.PARENT -> {
+          repository.setParentCustomPassword(pending.username, trimmedNew)
+        }
+        UserRole.ADMIN -> Unit
+      }
+      _passwordSetupError.value = null
+      _pendingPasswordSetup.value = null
+      completeSessionLogin(
+        UserSession(
+          username = pending.username,
+          role = pending.role,
+          selectedClass = pending.selectedClass,
+        )
+      )
+      _statusBanner.value = "Personal password created! Only your new password can access this account."
+    }
+  }
+
+  private suspend fun completeSessionLogin(newSession: UserSession) {
     _loginError.value = null
+    _session.value = newSession
+    SessionStore.saveSession(getApplication(), newSession)
+    _verifiedParentChildId.value = null
+    _parentChildError.value = null
+    _profilePhoto.value =
+      if (newSession.role == UserRole.TEACHER) {
+        withContext(Dispatchers.IO) {
+          ProfilePhotoStore.loadPhoto(getApplication(), newSession.role, newSession.username)
+        }
+      } else {
+        null
+      }
+  }
+
+  fun logout() {
+    SessionStore.clearSession(getApplication())
+    _session.value = null
+    _pendingPasswordSetup.value = null
+    _loginError.value = null
+    _passwordSetupError.value = null
     _statusBanner.value = null
     _profilePhoto.value = null
+    _verifiedParentChildId.value = null
+    _parentChildError.value = null
   }
 
   fun updateProfilePhoto(uri: Uri) {
@@ -156,18 +395,45 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
-  fun findTeacherAddedChild(
-    students: List<StudentEntity>,
-    childNameQuery: String,
-    preferredClass: Int,
-  ): StudentEntity? {
+  fun verifyParentChild(childNameQuery: String, childPassword: String, preferredClass: Int) {
     val normalized = childNameQuery.trim().lowercase()
-    if (normalized.isEmpty()) return null
-    return students.firstOrNull {
-      it.classLevel == preferredClass && it.name.trim().lowercase() == normalized
-    } ?: students.firstOrNull {
-      it.name.trim().lowercase() == normalized
+    if (normalized.isEmpty()) {
+      _parentChildError.value = "Please enter your child's name."
+      return
     }
+    if (childPassword.isEmpty()) {
+      _parentChildError.value = "Please enter your child's password."
+      return
+    }
+    val students = allStudents.value
+    val match =
+      students.firstOrNull {
+        it.classLevel == preferredClass && it.name.trim().lowercase() == normalized
+      } ?: students.firstOrNull { it.name.trim().lowercase() == normalized }
+
+    if (match == null) {
+      _parentChildError.value =
+        "No student named \"${childNameQuery.trim()}\" found. Only students added by the Teacher can be viewed."
+      return
+    }
+
+    val expectedChildPassword = match.customPassword ?: SchoolConstants.STUDENT_PASSWORD
+    if (childPassword != expectedChildPassword) {
+      _parentChildError.value =
+        "Incorrect child password for ${match.name}! Please enter the child's active password."
+      return
+    }
+
+    _parentChildError.value = null
+    _verifiedParentChildId.value = match.id
+    SessionStore.saveVerifiedChildId(getApplication(), match.id)
+    _statusBanner.value = "Verified ${match.name} (${SchoolConstants.classDisplayName(match.classLevel)})"
+  }
+
+  fun clearVerifiedParentChild() {
+    _verifiedParentChildId.value = null
+    _parentChildError.value = null
+    SessionStore.saveVerifiedChildId(getApplication(), null)
   }
 
   fun resolveStudentForSession(
@@ -175,22 +441,50 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     session: UserSession,
     explicitStudentId: Int? = null,
   ): StudentEntity? {
+    if (session.role == UserRole.PARENT) {
+      val verifiedId = _verifiedParentChildId.value ?: return null
+      return students.firstOrNull { it.id == verifiedId }
+    }
     if (explicitStudentId != null) {
       students.firstOrNull { it.id == explicitStudentId }?.let {
         return it
       }
     }
-    if (session.role == UserRole.PARENT) {
-      return null
-    }
     val classStudents = students.filter { it.classLevel == session.selectedClass }
     if (classStudents.isEmpty()) return null
     val lower = session.username.trim().lowercase()
     return classStudents.firstOrNull {
-      it.name.lowercase() == lower ||
-        it.name.lowercase().startsWith("$lower ") ||
-        it.parentName.lowercase() == lower
+      it.name.trim().lowercase() == lower ||
+        it.name.trim().lowercase().startsWith("$lower ") ||
+        it.parentName.trim().lowercase() == lower
     } ?: classStudents.firstOrNull()
+  }
+
+  fun addTeacher(username: String, assignedClass: Int) {
+    val active = _session.value ?: return
+    if (active.role != UserRole.ADMIN) return
+    val trimmed = username.trim()
+    if (trimmed.isEmpty()) return
+    viewModelScope.launch {
+      val exists =
+        allTeachers.value.any { it.username.trim().equals(trimmed, ignoreCase = true) }
+      if (exists) {
+        _statusBanner.value = "Teacher \"$trimmed\" already exists."
+        return@launch
+      }
+      repository.addTeacher(trimmed, assignedClass)
+      _statusBanner.value =
+        "Added Teacher \"$trimmed\" (${SchoolConstants.classDisplayName(assignedClass)})"
+    }
+  }
+
+  fun deleteTeacher(teacher: TeacherEntity) {
+    val active = _session.value ?: return
+    if (active.role != UserRole.ADMIN) return
+    viewModelScope.launch {
+      repository.deleteTeacher(teacher.id)
+      _statusBanner.value = "Removed Teacher ${teacher.username}."
+    }
   }
 
   fun addStudent(
@@ -213,6 +507,9 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
   fun deleteStudent(student: StudentEntity) {
     viewModelScope.launch {
       repository.deleteStudent(student.id)
+      if (_verifiedParentChildId.value == student.id) {
+        clearVerifiedParentChild()
+      }
       _statusBanner.value = "Removed ${student.name}."
     }
   }
@@ -279,6 +576,14 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         authorRole = if (activeSession.role == UserRole.ADMIN) "Admin" else "Teacher",
         category = category,
       )
+      val audience =
+        if (targetClass == null) "All School (Balvatika & Classes 1–8)"
+        else SchoolConstants.classDisplayName(targetClass)
+      SchoolNotificationHelper.showUpdateNotification(
+        context = getApplication(),
+        title = "Notice: ${title.trim()}",
+        message = "$audience — ${message.trim()}",
+      )
       _statusBanner.value =
         if (targetClass == null) {
           "All-School announcement sent to Balvatika & Classes 1–8!"
@@ -313,6 +618,14 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         filePath = savedPath,
         targetClass = targetClass,
         teacherName = activeSession.username,
+      )
+      val audience =
+        if (targetClass == null) "All School"
+        else SchoolConstants.classDisplayName(targetClass)
+      SchoolNotificationHelper.showUpdateNotification(
+        context = getApplication(),
+        title = "New Teacher Photo: ${title.trim().ifBlank { "Class Photo" }}",
+        message = "Shared with $audience by ${activeSession.username}",
       )
       _statusBanner.value =
         if (targetClass == null) {

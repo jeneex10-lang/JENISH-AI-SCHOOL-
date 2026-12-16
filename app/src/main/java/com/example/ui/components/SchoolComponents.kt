@@ -486,6 +486,72 @@ fun DeleteStudentConfirmDialog(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+fun AddTeacherDialog(
+  initialClass: Int,
+  onDismiss: () -> Unit,
+  onConfirm: (username: String, assignedClass: Int) -> Unit,
+) {
+  var username by rememberSaveable { mutableStateOf("") }
+  var assignedClass by rememberSaveable { mutableIntStateOf(initialClass) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    icon = { Icon(imageVector = Icons.Filled.PersonAdd, contentDescription = null) },
+    title = { Text("Add New Teacher", fontWeight = FontWeight.Bold) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+          value = username,
+          onValueChange = { username = it },
+          label = { Text("Teacher Username") },
+          placeholder = { Text("e.g., Ramesh Sir") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("dialog_teacher_username_input"),
+        )
+        Text(
+          text = "Only teachers added here can log into the Teacher portal.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+          text = "Assigned Class:",
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          SchoolConstants.CLASSES.forEach { cls ->
+            FilterChip(
+              selected = assignedClass == cls,
+              onClick = { assignedClass = cls },
+              label = { Text(SchoolConstants.classDisplayName(cls)) },
+            )
+          }
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = {
+          onConfirm(username, assignedClass)
+          onDismiss()
+        },
+        enabled = username.isNotBlank(),
+        modifier = Modifier.testTag("dialog_confirm_add_teacher"),
+      ) {
+        Text("Add Teacher")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text("Cancel") }
+    },
+  )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 fun MarkHistoryView(
   initialClass: Int,
   allStudents: List<StudentEntity>,

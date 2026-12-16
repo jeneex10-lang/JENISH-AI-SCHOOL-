@@ -13,8 +13,10 @@ import androidx.room.RoomDatabase
       MarkHistoryEntity::class,
       NoticeEntity::class,
       SharedPhotoEntity::class,
+      TeacherEntity::class,
+      ParentAccountEntity::class,
     ],
-  version = 3,
+  version = 4,
   exportSchema = false,
 )
 abstract class SchoolDatabase : RoomDatabase() {

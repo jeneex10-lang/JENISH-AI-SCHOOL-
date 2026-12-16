@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -55,6 +56,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,6 +80,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.PendingPasswordSetup
 import com.example.data.SchoolConstants
 import com.example.data.UserRole
 import com.example.ui.components.CreditBadge
@@ -87,8 +90,13 @@ import com.example.ui.theme.StatusColors
 @Composable
 fun LoginScreen(
   loginError: String?,
+  pendingPasswordSetup: PendingPasswordSetup?,
+  passwordSetupError: String?,
   onClearError: () -> Unit,
+  onClearPasswordSetupError: () -> Unit,
   onLogin: (username: String, password: String, role: UserRole, selectedClass: Int) -> Unit,
+  onCompletePasswordSetup: (newPassword: String, confirmPassword: String) -> Unit,
+  onCancelPasswordSetup: () -> Unit,
 ) {
   var selectedRole by rememberSaveable { mutableStateOf(UserRole.STUDENT) }
   var username by rememberSaveable { mutableStateOf("") }
@@ -117,6 +125,65 @@ fun LoginScreen(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.Center,
           ) {
+            if (pendingPasswordSetup != null) {
+              CreatePasswordCard(
+                pending = pendingPasswordSetup,
+                errorText = passwordSetupError,
+                onClearError = onClearPasswordSetupError,
+                onConfirm = onCompletePasswordSetup,
+                onCancel = onCancelPasswordSetup,
+                modifier = Modifier.widthIn(max = 520.dp),
+              )
+            } else {
+              LoginFormCard(
+                selectedRole = selectedRole,
+                onRoleChange = {
+                  selectedRole = it
+                  onClearError()
+                },
+                username = username,
+                onUsernameChange = {
+                  username = it
+                  onClearError()
+                },
+                password = password,
+                onPasswordChange = {
+                  password = it
+                  onClearError()
+                },
+                passwordVisible = passwordVisible,
+                onTogglePassword = { passwordVisible = !passwordVisible },
+                selectedClass = selectedClass,
+                onClassChange = { selectedClass = it },
+                loginError = loginError,
+                onSubmit = { onLogin(username, password, selectedRole, selectedClass) },
+                modifier = Modifier.widthIn(max = 520.dp),
+              )
+            }
+          }
+        }
+      } else {
+        Column(
+          modifier =
+            Modifier.fillMaxSize()
+              .verticalScroll(rememberScrollState())
+              .padding(horizontal = 16.dp, vertical = 12.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+          LoginHeroHeader(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).height(200.dp),
+          )
+          if (pendingPasswordSetup != null) {
+            CreatePasswordCard(
+              pending = pendingPasswordSetup,
+              errorText = passwordSetupError,
+              onClearError = onClearPasswordSetupError,
+              onConfirm = onCompletePasswordSetup,
+              onCancel = onCancelPasswordSetup,
+              modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
+            )
+          } else {
             LoginFormCard(
               selectedRole = selectedRole,
               onRoleChange = {
@@ -139,46 +206,9 @@ fun LoginScreen(
               onClassChange = { selectedClass = it },
               loginError = loginError,
               onSubmit = { onLogin(username, password, selectedRole, selectedClass) },
-              modifier = Modifier.widthIn(max = 520.dp),
+              modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
             )
           }
-        }
-      } else {
-        Column(
-          modifier =
-            Modifier.fillMaxSize()
-              .verticalScroll(rememberScrollState())
-              .padding(horizontal = 16.dp, vertical = 12.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-          LoginHeroHeader(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).height(200.dp),
-          )
-          LoginFormCard(
-            selectedRole = selectedRole,
-            onRoleChange = {
-              selectedRole = it
-              onClearError()
-            },
-            username = username,
-            onUsernameChange = {
-              username = it
-              onClearError()
-            },
-            password = password,
-            onPasswordChange = {
-              password = it
-              onClearError()
-            },
-            passwordVisible = passwordVisible,
-            onTogglePassword = { passwordVisible = !passwordVisible },
-            selectedClass = selectedClass,
-            onClassChange = { selectedClass = it },
-            loginError = loginError,
-            onSubmit = { onLogin(username, password, selectedRole, selectedClass) },
-            modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
-          )
           Spacer(modifier = Modifier.height(8.dp))
         }
       }
@@ -367,7 +397,7 @@ private fun LoginFormCard(
       OutlinedTextField(
         value = username,
         onValueChange = onUsernameChange,
-        label = { Text("Username (e.g., Jenish, Aarav, Ms. Patel)") },
+        label = { Text("Username (e.g., Jenish Padaya, Ms. Patel)") },
         leadingIcon = { Icon(imageVector = Icons.Filled.Person, contentDescription = null) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -380,7 +410,7 @@ private fun LoginFormCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        listOf("Jenish", "Aarav", "Ms. Patel").forEach { suggestion ->
+        listOf("Jenish Padaya", "Aarav Patel", "Ms. Patel").forEach { suggestion ->
           FilterChip(
             selected = username == suggestion,
             onClick = { onUsernameChange(suggestion) },
@@ -574,6 +604,147 @@ private fun RoleTile(
           else MaterialTheme.colorScheme.onSurface,
         maxLines = 2,
       )
+    }
+  }
+}
+
+@Composable
+private fun CreatePasswordCard(
+  pending: PendingPasswordSetup,
+  errorText: String?,
+  onClearError: () -> Unit,
+  onConfirm: (newPassword: String, confirmPassword: String) -> Unit,
+  onCancel: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  BackHandler { onCancel() }
+
+  val focusManager = LocalFocusManager.current
+  var newPassword by rememberSaveable(pending) { mutableStateOf("") }
+  var confirmPassword by rememberSaveable(pending) { mutableStateOf("") }
+  var showPassword by rememberSaveable { mutableStateOf(false) }
+
+  Card(
+    modifier = modifier,
+    shape = RoundedCornerShape(24.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(20.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+          text = "Create Your Password",
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+          text =
+            "Set a private password for ${pending.role.displayName} (${pending.username}) so no one else can log into your account.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+
+      OutlinedTextField(
+        value = newPassword,
+        onValueChange = {
+          newPassword = it
+          onClearError()
+        },
+        label = { Text("Create Your Password (min 4 chars)") },
+        leadingIcon = { Icon(imageVector = Icons.Filled.Lock, contentDescription = null) },
+        trailingIcon = {
+          IconButton(onClick = { showPassword = !showPassword }) {
+            Icon(
+              imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+              contentDescription = if (showPassword) "Hide password" else "Show password",
+            )
+          }
+        },
+        visualTransformation =
+          if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().testTag("create_password_input"),
+      )
+
+      OutlinedTextField(
+        value = confirmPassword,
+        onValueChange = {
+          confirmPassword = it
+          onClearError()
+        },
+        label = { Text("Confirm Password") },
+        leadingIcon = { Icon(imageVector = Icons.Filled.Lock, contentDescription = null) },
+        visualTransformation =
+          if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        keyboardActions =
+          KeyboardActions(
+            onDone = {
+              focusManager.clearFocus()
+              onConfirm(newPassword, confirmPassword)
+            }
+          ),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().testTag("confirm_password_input"),
+      )
+
+      AnimatedVisibility(visible = errorText != null) {
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = StatusColors.DangerBg,
+          border = BorderStroke(1.dp, StatusColors.Danger.copy(alpha = 0.4f)),
+          modifier = Modifier.fillMaxWidth().testTag("create_password_error"),
+        ) {
+          Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.ErrorOutline,
+              contentDescription = null,
+              tint = StatusColors.Danger,
+            )
+            Text(
+              text = errorText.orEmpty(),
+              style = MaterialTheme.typography.bodyMedium,
+              fontWeight = FontWeight.SemiBold,
+              color = StatusColors.Danger,
+            )
+          }
+        }
+      }
+
+      Button(
+        onClick = {
+          focusManager.clearFocus()
+          onConfirm(newPassword, confirmPassword)
+        },
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().height(52.dp).testTag("save_new_password_button"),
+      ) {
+        Text(
+          text = "Save Password & Enter Portal",
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.Bold,
+        )
+      }
+
+      TextButton(
+        onClick = onCancel,
+        modifier = Modifier.align(Alignment.CenterHorizontally).testTag("cancel_password_setup_button"),
+      ) {
+        Text("Back to Sign In")
+      }
     }
   }
 }

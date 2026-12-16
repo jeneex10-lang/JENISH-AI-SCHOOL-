@@ -71,6 +71,13 @@ data class UserSession(
   val selectedClass: Int, // 0 (Balvatika) or 1..8
 )
 
+data class PendingPasswordSetup(
+  val username: String,
+  val role: UserRole,
+  val selectedClass: Int,
+  val entityId: Int?, // studentId for STUDENT, teacherId for TEACHER, null for PARENT
+)
+
 object AcademicUtils {
   fun gradeForPercentage(pct: Float): String =
     when {

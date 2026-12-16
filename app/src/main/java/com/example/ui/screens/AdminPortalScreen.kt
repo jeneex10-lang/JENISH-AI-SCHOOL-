@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
@@ -62,8 +63,10 @@ import com.example.data.MarkHistoryEntity
 import com.example.data.NoticeEntity
 import com.example.data.SchoolConstants
 import com.example.data.StudentEntity
+import com.example.data.TeacherEntity
 import com.example.data.UserSession
 import com.example.ui.components.AddStudentDialog
+import com.example.ui.components.AddTeacherDialog
 import com.example.ui.components.ClassBarChart
 import com.example.ui.components.DeleteStudentConfirmDialog
 import com.example.ui.components.MarkHistoryView
@@ -85,11 +88,14 @@ enum class AdminSection {
 fun AdminPortalScreen(
   session: UserSession,
   allStudents: List<StudentEntity>,
+  allTeachers: List<TeacherEntity>,
   allMarks: List<MarkEntity>,
   allMarkHistory: List<MarkHistoryEntity>,
   allNotices: List<NoticeEntity>,
   selectedSection: AdminSection,
   onSelectSection: (AdminSection) -> Unit,
+  onAddTeacher: (username: String, assignedClass: Int) -> Unit,
+  onDeleteTeacher: (TeacherEntity) -> Unit,
   onAddStudent: (name: String, classLevel: Int, parentName: String) -> Unit,
   onDeleteStudent: (StudentEntity) -> Unit,
   onSaveMarks: (classLevel: Int, examType: ExamType, maxMarks: Int, editedMarks: Map<Pair<Int, String>, Int>) -> Unit,
@@ -109,8 +115,11 @@ fun AdminPortalScreen(
       AdminSection.DASHBOARD ->
         AdminDashboardOverview(
           allStudents = allStudents,
+          allTeachers = allTeachers,
           allMarks = allMarks,
           allNotices = allNotices,
+          onAddTeacher = onAddTeacher,
+          onDeleteTeacher = onDeleteTeacher,
           onAddStudent = onAddStudent,
           onDeleteStudent = onDeleteStudent,
           onPublishSchoolNotice = onPublishSchoolNotice,
@@ -167,8 +176,11 @@ fun AdminPortalScreen(
 @Composable
 private fun AdminDashboardOverview(
   allStudents: List<StudentEntity>,
+  allTeachers: List<TeacherEntity>,
   allMarks: List<MarkEntity>,
   allNotices: List<NoticeEntity>,
+  onAddTeacher: (username: String, assignedClass: Int) -> Unit,
+  onDeleteTeacher: (TeacherEntity) -> Unit,
   onAddStudent: (name: String, classLevel: Int, parentName: String) -> Unit,
   onDeleteStudent: (StudentEntity) -> Unit,
   onPublishSchoolNotice: (title: String, message: String, targetClass: Int?, category: String) -> Unit,
@@ -176,6 +188,7 @@ private fun AdminDashboardOverview(
 ) {
   var filterClass by rememberSaveable { mutableStateOf<Int?>(null) }
   var showAddStudentDialog by rememberSaveable { mutableStateOf(false) }
+  var showAddTeacherDialog by rememberSaveable { mutableStateOf(false) }
   var pendingDeleteStudent by remember { mutableStateOf<StudentEntity?>(null) }
 
   val scopedStudents =
@@ -255,6 +268,14 @@ private fun AdminDashboardOverview(
     )
   }
 
+  if (showAddTeacherDialog) {
+    AddTeacherDialog(
+      initialClass = filterClass ?: 1,
+      onDismiss = { showAddTeacherDialog = false },
+      onConfirm = { username, assignedClass -> onAddTeacher(username, assignedClass) },
+    )
+  }
+
   pendingDeleteStudent?.let { target ->
     DeleteStudentConfirmDialog(
       student = target,
@@ -298,6 +319,19 @@ private fun AdminDashboardOverview(
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
               )
+            }
+          }
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            FilledTonalButton(
+              onClick = { showAddTeacherDialog = true },
+              modifier = Modifier.testTag("admin_add_teacher_button"),
+            ) {
+              Icon(imageVector = Icons.Filled.Badge, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Add Teacher")
             }
             FilledTonalButton(
               onClick = { showAddStudentDialog = true },
@@ -475,6 +509,71 @@ private fun AdminDashboardOverview(
             barColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
             highlightColor = MaterialTheme.colorScheme.tertiary,
           )
+        }
+      }
+    }
+
+    item {
+      SectionTitleRow(
+        title = "Manage Teachers (Valid Logins)",
+        count = allTeachers.size,
+        icon = Icons.Filled.Badge,
+      )
+    }
+
+    if (allTeachers.isEmpty()) {
+      item {
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+          Text(
+            text = "No teachers added yet. Tap Add Teacher above so teachers can log in.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(16.dp),
+          )
+        }
+      }
+    } else {
+      items(allTeachers, key = { "teacher_${it.id}" }) { teacher ->
+        Card(
+          shape = RoundedCornerShape(14.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = teacher.username,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+              )
+              Text(
+                text =
+                  "${SchoolConstants.classDisplayName(teacher.assignedClass)} • ${
+                    if (teacher.customPassword != null) "Custom Password Set" else "First Login Setup Pending"
+                  }",
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                  if (teacher.customPassword != null) StatusColors.Success
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            IconButton(
+              onClick = { onDeleteTeacher(teacher) },
+              modifier = Modifier.testTag("admin_delete_teacher_${teacher.id}"),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.DeleteOutline,
+                contentDescription = "Remove teacher ${teacher.username}",
+                tint = StatusColors.Danger,
+              )
+            }
+          }
         }
       }
     }

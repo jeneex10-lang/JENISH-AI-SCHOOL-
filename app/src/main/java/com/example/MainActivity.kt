@@ -1,18 +1,28 @@
 package com.example
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -21,6 +31,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Icon
@@ -32,16 +43,19 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,8 +65,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.MarkEntity
 import com.example.data.MarkHistoryEntity
 import com.example.data.NoticeEntity
+import com.example.data.SchoolNotificationHelper
 import com.example.data.SharedPhotoEntity
 import com.example.data.StudentEntity
+import com.example.data.TeacherEntity
 import com.example.data.UserRole
 import com.example.data.UserSession
 import com.example.ui.SchoolViewModel
@@ -91,15 +107,40 @@ private data class NavDestination(
 
 @Composable
 fun BaravalaSchoolApp(viewModel: SchoolViewModel) {
+  val context = LocalContext.current
   val session by viewModel.session.collectAsStateWithLifecycle()
+  val pendingPasswordSetup by viewModel.pendingPasswordSetup.collectAsStateWithLifecycle()
   val loginError by viewModel.loginError.collectAsStateWithLifecycle()
+  val passwordSetupError by viewModel.passwordSetupError.collectAsStateWithLifecycle()
   val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
   val profilePhoto by viewModel.profilePhoto.collectAsStateWithLifecycle()
   val allStudents by viewModel.allStudents.collectAsStateWithLifecycle()
+  val allTeachers by viewModel.allTeachers.collectAsStateWithLifecycle()
   val allMarks by viewModel.allMarks.collectAsStateWithLifecycle()
   val allMarkHistory by viewModel.allMarkHistory.collectAsStateWithLifecycle()
   val allNotices by viewModel.allNotices.collectAsStateWithLifecycle()
   val allSharedPhotos by viewModel.allSharedPhotos.collectAsStateWithLifecycle()
+  val verifiedParentChildId by viewModel.verifiedParentChildId.collectAsStateWithLifecycle()
+  val parentChildError by viewModel.parentChildError.collectAsStateWithLifecycle()
+
+  var notificationsEnabled by remember {
+    mutableStateOf(SchoolNotificationHelper.areNotificationsEnabled(context))
+  }
+  var dismissedNotificationBanner by rememberSaveable { mutableStateOf(false) }
+
+  val notificationLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.RequestPermission(),
+      onResult = { granted ->
+        notificationsEnabled = granted || SchoolNotificationHelper.areNotificationsEnabled(context)
+      },
+    )
+
+  LaunchedEffect(Unit) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsEnabled) {
+      notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+  }
 
   LaunchedEffect(statusBanner) {
     if (statusBanner != null) {
@@ -108,29 +149,93 @@ fun BaravalaSchoolApp(viewModel: SchoolViewModel) {
     }
   }
 
-  val activeSession = session
-  if (activeSession == null) {
-    LoginScreen(
-      loginError = loginError,
-      onClearError = viewModel::clearLoginError,
-      onLogin = { username, password, role, selectedClass ->
-        viewModel.login(username, password, role, selectedClass)
-      },
-    )
-    return
-  }
+  Box(modifier = Modifier.fillMaxSize()) {
+    val activeSession = session
+    if (activeSession == null) {
+      LoginScreen(
+        loginError = loginError,
+        pendingPasswordSetup = pendingPasswordSetup,
+        passwordSetupError = passwordSetupError,
+        onClearError = viewModel::clearLoginError,
+        onClearPasswordSetupError = viewModel::clearPasswordSetupError,
+        onLogin = { username, password, role, selectedClass ->
+          viewModel.login(username, password, role, selectedClass)
+        },
+        onCompletePasswordSetup = viewModel::completePasswordSetup,
+        onCancelPasswordSetup = viewModel::cancelPasswordSetup,
+      )
+    } else {
+      AuthenticatedShell(
+        session = activeSession,
+        statusBanner = statusBanner,
+        profilePhoto = profilePhoto,
+        allStudents = allStudents,
+        allTeachers = allTeachers,
+        allMarks = allMarks,
+        allMarkHistory = allMarkHistory,
+        allNotices = allNotices,
+        allSharedPhotos = allSharedPhotos,
+        verifiedParentChildId = verifiedParentChildId,
+        parentChildError = parentChildError,
+        viewModel = viewModel,
+      )
+    }
 
-  AuthenticatedShell(
-    session = activeSession,
-    statusBanner = statusBanner,
-    profilePhoto = profilePhoto,
-    allStudents = allStudents,
-    allMarks = allMarks,
-    allMarkHistory = allMarkHistory,
-    allNotices = allNotices,
-    allSharedPhotos = allSharedPhotos,
-    viewModel = viewModel,
-  )
+    if (!notificationsEnabled && !dismissedNotificationBanner) {
+      Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        shadowElevation = 6.dp,
+        modifier =
+          Modifier.align(Alignment.BottomCenter)
+            .padding(horizontal = 16.dp, vertical = 72.dp)
+            .fillMaxWidth()
+            .testTag("notifications_prompt_banner"),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(
+              imageVector = Icons.Filled.NotificationsActive,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "Turn on notifications for notices & photos",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+          }
+          TextButton(
+            onClick = {
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+              } else {
+                val intent =
+                  Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                  }
+                runCatching { context.startActivity(intent) }
+              }
+              dismissedNotificationBanner = true
+            },
+            modifier = Modifier.testTag("turn_on_notifications_button"),
+          ) {
+            Text("Turn On")
+          }
+        }
+      }
+    }
+  }
 }
 
 @Composable
@@ -139,10 +244,13 @@ private fun AuthenticatedShell(
   statusBanner: String?,
   profilePhoto: ImageBitmap?,
   allStudents: List<StudentEntity>,
+  allTeachers: List<TeacherEntity>,
   allMarks: List<MarkEntity>,
   allMarkHistory: List<MarkHistoryEntity>,
   allNotices: List<NoticeEntity>,
   allSharedPhotos: List<SharedPhotoEntity>,
+  verifiedParentChildId: Int?,
+  parentChildError: String?,
   viewModel: SchoolViewModel,
 ) {
   var studentSection by rememberSaveable(session) { mutableStateOf(StudentSection.OVERVIEW) }
@@ -157,6 +265,9 @@ private fun AuthenticatedShell(
       session = session,
       explicitStudentId = selectedStudentId,
     )
+  val verifiedParentChild =
+    if (verifiedParentChildId == null) null
+    else allStudents.firstOrNull { it.id == verifiedParentChildId }
 
   val navItems: List<NavDestination> =
     when (session.role) {
@@ -277,14 +388,15 @@ private fun AuthenticatedShell(
             UserRole.PARENT ->
               ParentPortalScreen(
                 session = session,
-                allStudents = allStudents,
+                verifiedChild = verifiedParentChild,
+                parentChildError = parentChildError,
                 marks = allMarks,
                 allMarkHistory = allMarkHistory,
                 notices = allNotices,
                 sharedPhotos = allSharedPhotos,
-                onLookupChild = { childQuery, preferredClass ->
-                  viewModel.findTeacherAddedChild(allStudents, childQuery, preferredClass)
-                },
+                onClearChildError = viewModel::clearParentChildError,
+                onVerifyChild = viewModel::verifyParentChild,
+                onClearVerifiedChild = viewModel::clearVerifiedParentChild,
               )
             UserRole.TEACHER ->
               TeacherPortalScreen(
@@ -312,11 +424,14 @@ private fun AuthenticatedShell(
               AdminPortalScreen(
                 session = session,
                 allStudents = allStudents,
+                allTeachers = allTeachers,
                 allMarks = allMarks,
                 allMarkHistory = allMarkHistory,
                 allNotices = allNotices,
                 selectedSection = adminSection,
                 onSelectSection = { adminSection = it },
+                onAddTeacher = viewModel::addTeacher,
+                onDeleteTeacher = viewModel::deleteTeacher,
                 onAddStudent = { name, cls, parent -> viewModel.addStudent(name, cls, parent) },
                 onDeleteStudent = viewModel::deleteStudent,
                 onSaveMarks = viewModel::saveClassMarks,

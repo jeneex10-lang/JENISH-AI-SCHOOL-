@@ -13,6 +13,7 @@ data class StudentEntity(
   val isPresentToday: Boolean,
   val attendanceHistoryCsv: String,
   val lastAttendanceDate: String = "",
+  val customPassword: String? = null,
 )
 
 @Entity(tableName = "marks")
@@ -66,4 +67,21 @@ data class SharedPhotoEntity(
   val teacherName: String,
   val dateLabel: String,
   val createdAtMillis: Long,
+)
+
+@Entity(tableName = "teachers")
+data class TeacherEntity(
+  @PrimaryKey(autoGenerate = true) val id: Int = 0,
+  val username: String,
+  val assignedClass: Int = 1,
+  val customPassword: String? = null,
+  val createdAtMillis: Long = 0L,
+)
+
+@Entity(tableName = "parent_accounts")
+data class ParentAccountEntity(
+  @PrimaryKey(autoGenerate = true) val id: Int = 0,
+  val username: String,
+  val customPassword: String,
+  val createdAtMillis: Long = 0L,
 )

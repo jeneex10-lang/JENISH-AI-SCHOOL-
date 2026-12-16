@@ -327,4 +327,16 @@ object SchoolSeedData {
       ),
     )
   }
+
+  fun buildInitialTeachers(): List<TeacherEntity> {
+    val now = System.currentTimeMillis()
+    return listOf(
+      TeacherEntity(
+        username = "Ms. Patel",
+        assignedClass = 4,
+        customPassword = null,
+        createdAtMillis = now,
+      )
+    )
+  }
 }

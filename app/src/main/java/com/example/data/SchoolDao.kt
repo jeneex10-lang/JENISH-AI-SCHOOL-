@@ -68,4 +68,28 @@ interface SchoolDao {
 
   @Query("DELETE FROM shared_photos WHERE id = :photoId")
   suspend fun deleteSharedPhotoById(photoId: Int)
+
+  @Query("SELECT * FROM teachers ORDER BY username ASC")
+  fun observeAllTeachers(): Flow<List<TeacherEntity>>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertTeachers(teachers: List<TeacherEntity>)
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertTeacher(teacher: TeacherEntity): Long
+
+  @Query("DELETE FROM teachers WHERE id = :teacherId")
+  suspend fun deleteTeacherById(teacherId: Int)
+
+  @Query("UPDATE teachers SET customPassword = :customPassword WHERE id = :teacherId")
+  suspend fun updateTeacherPassword(teacherId: Int, customPassword: String)
+
+  @Query("UPDATE students SET customPassword = :customPassword WHERE id = :studentId")
+  suspend fun updateStudentPassword(studentId: Int, customPassword: String)
+
+  @Query("SELECT * FROM parent_accounts WHERE LOWER(TRIM(username)) = LOWER(TRIM(:username)) LIMIT 1")
+  suspend fun getParentAccount(username: String): ParentAccountEntity?
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertParentAccount(account: ParentAccountEntity)
 }

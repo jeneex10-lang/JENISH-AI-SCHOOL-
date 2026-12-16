@@ -12,6 +12,7 @@ class SchoolRepository(private val schoolDao: SchoolDao) {
   val allMarkHistory: Flow<List<MarkHistoryEntity>> = schoolDao.observeAllMarkHistory()
   val allNotices: Flow<List<NoticeEntity>> = schoolDao.observeAllNotices()
   val allSharedPhotos: Flow<List<SharedPhotoEntity>> = schoolDao.observeAllSharedPhotos()
+  val allTeachers: Flow<List<TeacherEntity>> = schoolDao.observeAllTeachers()
 
   suspend fun ensureSeeded() {
     seedMutex.withLock {
@@ -26,6 +27,7 @@ class SchoolRepository(private val schoolDao: SchoolDao) {
         schoolDao.insertMarks(seedMarks)
         schoolDao.insertMarkHistory(SchoolSeedData.buildInitialMarkHistory(studentsWithIds, seedMarks))
         schoolDao.insertNotices(SchoolSeedData.buildInitialNotices())
+        schoolDao.insertTeachers(SchoolSeedData.buildInitialTeachers())
       }
     }
   }
@@ -167,5 +169,42 @@ class SchoolRepository(private val schoolDao: SchoolDao) {
 
   suspend fun deleteSharedPhoto(photoId: Int) {
     schoolDao.deleteSharedPhotoById(photoId)
+  }
+
+  suspend fun addTeacher(username: String, assignedClass: Int): TeacherEntity {
+    val entity =
+      TeacherEntity(
+        username = username.trim(),
+        assignedClass = assignedClass,
+        customPassword = null,
+        createdAtMillis = System.currentTimeMillis(),
+      )
+    val id = schoolDao.insertTeacher(entity).toInt()
+    return entity.copy(id = id)
+  }
+
+  suspend fun deleteTeacher(teacherId: Int) {
+    schoolDao.deleteTeacherById(teacherId)
+  }
+
+  suspend fun setTeacherCustomPassword(teacherId: Int, customPassword: String) {
+    schoolDao.updateTeacherPassword(teacherId, customPassword)
+  }
+
+  suspend fun setStudentCustomPassword(studentId: Int, customPassword: String) {
+    schoolDao.updateStudentPassword(studentId, customPassword)
+  }
+
+  suspend fun getParentAccount(username: String): ParentAccountEntity? =
+    schoolDao.getParentAccount(username)
+
+  suspend fun setParentCustomPassword(username: String, customPassword: String) {
+    schoolDao.insertParentAccount(
+      ParentAccountEntity(
+        username = username.trim(),
+        customPassword = customPassword,
+        createdAtMillis = System.currentTimeMillis(),
+      )
+    )
   }
 }
