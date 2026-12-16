@@ -14,15 +14,14 @@ class ExampleUnitTest {
   @Test
   fun schoolConstants_enforcePasswordsBalvatikaAndClassSubjects() {
     assertEquals("JENISH", SchoolConstants.STUDENT_PASSWORD)
-    assertEquals("BARAVALA AI", SchoolConstants.APP_PASSWORD)
     assertTrue(SchoolConstants.isValidPasswordForRole(UserRole.STUDENT, "JENISH"))
-    assertFalse(SchoolConstants.isValidPasswordForRole(UserRole.STUDENT, "BARAVALA AI"))
-    assertTrue(SchoolConstants.isValidPasswordForRole(UserRole.PARENT, "BARAVALA AI"))
-    assertTrue(SchoolConstants.isValidPasswordForRole(UserRole.TEACHER, "BARAVALA AI"))
-    assertTrue(SchoolConstants.isValidPasswordForRole(UserRole.ADMIN, "BARAVALA AI"))
     assertTrue(SchoolConstants.isValidPasswordForRole(UserRole.PARENT, "APP BY JENISH"))
     assertTrue(SchoolConstants.isValidPasswordForRole(UserRole.TEACHER, "MADE BY JENISH"))
     assertTrue(SchoolConstants.isValidPasswordForRole(UserRole.ADMIN, "JENISH AI ADMIN"))
+    assertFalse(SchoolConstants.isValidPasswordForRole(UserRole.STUDENT, "BARAVALA AI"))
+    assertFalse(SchoolConstants.isValidPasswordForRole(UserRole.PARENT, "BARAVALA AI"))
+    assertFalse(SchoolConstants.isValidPasswordForRole(UserRole.TEACHER, "BARAVALA AI"))
+    assertFalse(SchoolConstants.isValidPasswordForRole(UserRole.ADMIN, "BARAVALA AI"))
 
     assertEquals((0..8).toList(), SchoolConstants.CLASSES)
     assertEquals("Balvatika", SchoolConstants.classDisplayName(0))
