@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,7 +39,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,11 +55,13 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AcademicUtils
 import com.example.data.ExamType
 import com.example.data.MarkEntity
+import com.example.data.MarkHistoryEntity
 import com.example.data.NoticeEntity
 import com.example.data.SchoolConstants
 import com.example.data.StudentEntity
 import com.example.data.UserSession
 import com.example.ui.components.CircularAttendanceGauge
+import com.example.ui.components.MarkHistoryView
 import com.example.ui.components.NoticeCard
 import com.example.ui.theme.StatusColors
 import java.util.Locale
@@ -69,6 +69,7 @@ import java.util.Locale
 enum class StudentSection {
   OVERVIEW,
   ATTENDANCE,
+  MARK_HISTORY,
   NOTICES,
 }
 
@@ -77,7 +78,9 @@ fun StudentPortalScreen(
   session: UserSession,
   student: StudentEntity?,
   classStudents: List<StudentEntity>,
+  allStudents: List<StudentEntity>,
   marks: List<MarkEntity>,
+  allMarkHistory: List<MarkHistoryEntity>,
   notices: List<NoticeEntity>,
   selectedSection: StudentSection,
   onSelectSection: (StudentSection) -> Unit,
@@ -106,6 +109,7 @@ fun StudentPortalScreen(
   val grade = AcademicUtils.gradeForPercentage(percentage)
   val attendanceCsv = student?.attendanceHistoryCsv.orEmpty()
   val attendancePct = AcademicUtils.attendancePercentage(attendanceCsv)
+  val lastDate = student?.lastAttendanceDate?.ifBlank { AcademicUtils.todayDateFormatted() } ?: AcademicUtils.todayDateFormatted()
   val classNotices =
     notices.filter { it.targetClass == null || it.targetClass == session.selectedClass }
 
@@ -115,7 +119,6 @@ fun StudentPortalScreen(
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      // Profile Card always at top
       item {
         StudentProfileCard(
           displayName = displayName,
@@ -134,6 +137,7 @@ fun StudentPortalScreen(
         StudentSection.OVERVIEW -> {
           item {
             AcademicResultsCard(
+              classLevel = session.selectedClass,
               selectedExam = selectedExam,
               onSelectExam = { selectedExam = it },
               marks = studentMarks,
@@ -145,13 +149,14 @@ fun StudentPortalScreen(
             AttendanceSummaryCard(
               attendancePct = attendancePct,
               isPresentToday = student?.isPresentToday ?: true,
+              lastDate = lastDate,
               attendanceCsv = attendanceCsv,
               onOpenCalendar = { onSelectSection(StudentSection.ATTENDANCE) },
             )
           }
           item {
             SectionTitleRow(
-              title = "Class ${session.selectedClass} & School Notices",
+              title = "${SchoolConstants.classDisplayName(session.selectedClass)} & School Notices",
               count = classNotices.size,
               icon = Icons.Filled.Campaign,
             )
@@ -167,15 +172,26 @@ fun StudentPortalScreen(
             AttendanceCalendarCard(
               attendancePct = attendancePct,
               isPresentToday = student?.isPresentToday ?: true,
+              lastDate = lastDate,
               attendanceCsv = attendanceCsv,
               classLevel = session.selectedClass,
+            )
+          }
+        }
+        StudentSection.MARK_HISTORY -> {
+          item {
+            MarkHistoryView(
+              initialClass = session.selectedClass,
+              allStudents = allStudents,
+              allMarks = marks,
+              allMarkHistory = allMarkHistory,
             )
           }
         }
         StudentSection.NOTICES -> {
           item {
             SectionTitleRow(
-              title = "Notices for Class ${session.selectedClass}",
+              title = "Notices for ${SchoolConstants.classDisplayName(session.selectedClass)}",
               count = classNotices.size,
               icon = Icons.Filled.Campaign,
             )
@@ -257,7 +273,10 @@ private fun StudentProfileCard(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              ProfilePill(icon = Icons.Filled.School, text = "Class $classLevel")
+              ProfilePill(
+                icon = Icons.Filled.School,
+                text = SchoolConstants.classDisplayName(classLevel),
+              )
               ProfilePill(
                 icon = Icons.Filled.Badge,
                 text = "Roll No. ${rollNo.toString().padStart(2, '0')}",
@@ -286,7 +305,7 @@ private fun StudentProfileCard(
         if (classStudents.size > 1) {
           Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-              text = "Class $classLevel Roster Sync:",
+              text = "${SchoolConstants.classDisplayName(classLevel)} Roster Sync:",
               style = MaterialTheme.typography.labelSmall,
               color = Color.White.copy(alpha = 0.85f),
             )
@@ -299,9 +318,7 @@ private fun StudentProfileCard(
                 Surface(
                   onClick = { onSelectStudentId(classmate.id) },
                   shape = RoundedCornerShape(50),
-                  color =
-                    if (isSelected) Color.White
-                    else Color.White.copy(alpha = 0.16f),
+                  color = if (isSelected) Color.White else Color.White.copy(alpha = 0.16f),
                   modifier = Modifier.testTag("student_roster_chip_${classmate.rollNo}"),
                 ) {
                   Text(
@@ -380,12 +397,15 @@ private fun HeroStatMini(label: String, value: String, modifier: Modifier = Modi
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AcademicResultsCard(
+  classLevel: Int,
   selectedExam: ExamType,
   onSelectExam: (ExamType) -> Unit,
   marks: List<MarkEntity>,
   percentage: Float,
   grade: String,
 ) {
+  val subjects = SchoolConstants.subjectsForClass(classLevel)
+
   Card(
     shape = RoundedCornerShape(20.dp),
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -408,8 +428,8 @@ fun AcademicResultsCard(
             tint = MaterialTheme.colorScheme.primary,
           )
           Text(
-            text = "Academic Results",
-            style = MaterialTheme.typography.titleLarge,
+            text = "Academic Results (80 Marks)",
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
           )
         }
@@ -453,10 +473,10 @@ fun AcademicResultsCard(
       }
 
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SchoolConstants.SUBJECTS.forEach { subject ->
+        subjects.forEach { subject ->
           val mark = marks.firstOrNull { it.subject == subject }
           val obtained = mark?.marksObtained ?: 0
-          val max = (mark?.maxMarks ?: selectedExam.defaultMaxMarks).coerceAtLeast(1)
+          val max = (mark?.maxMarks ?: SchoolConstants.DEFAULT_MAX_MARKS).coerceAtLeast(1)
           val ratio = (obtained.toFloat() / max).coerceIn(0f, 1f)
           val barColor =
             when {
@@ -500,6 +520,7 @@ fun AcademicResultsCard(
 private fun AttendanceSummaryCard(
   attendancePct: Int,
   isPresentToday: Boolean,
+  lastDate: String,
   attendanceCsv: String,
   onOpenCalendar: () -> Unit,
 ) {
@@ -543,7 +564,7 @@ private fun AttendanceSummaryCard(
               modifier = Modifier.size(14.dp),
             )
             Text(
-              text = if (isPresentToday) "Today: Present" else "Today: Absent",
+              text = if (isPresentToday) "$lastDate: Present" else "$lastDate: Absent",
               style = MaterialTheme.typography.labelSmall,
               fontWeight = FontWeight.Bold,
               color = if (isPresentToday) StatusColors.Success else StatusColors.Danger,
@@ -556,7 +577,7 @@ private fun AttendanceSummaryCard(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-          text = "Tap to open monthly calendar →",
+          text = "Marked by Teacher • Tap to view calendar →",
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.primary,
           fontWeight = FontWeight.SemiBold,
@@ -570,6 +591,7 @@ private fun AttendanceSummaryCard(
 fun AttendanceCalendarCard(
   attendancePct: Int,
   isPresentToday: Boolean,
+  lastDate: String,
   attendanceCsv: String,
   classLevel: Int,
 ) {
@@ -606,7 +628,7 @@ fun AttendanceCalendarCard(
               fontWeight = FontWeight.Bold,
             )
             Text(
-              text = "Class $classLevel • December 2026",
+              text = "${SchoolConstants.classDisplayName(classLevel)} • Updated $lastDate",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -639,7 +661,6 @@ fun AttendanceCalendarCard(
         )
       }
 
-      // Weekday headers
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         weekdays.forEach { dayName ->
           Text(
@@ -652,7 +673,6 @@ fun AttendanceCalendarCard(
         }
       }
 
-      // Calendar Grid (6 cols per row)
       val rows = days.chunked(6)
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEachIndexed { rowIdx, week ->
@@ -777,12 +797,12 @@ fun EmptyNoticePlaceholder(classLevel: Int) {
         modifier = Modifier.size(36.dp),
       )
       Text(
-        text = "No notices for Class $classLevel yet.",
+        text = "No notices for ${SchoolConstants.classDisplayName(classLevel)} yet.",
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
       )
       Text(
-        text = "Announcements published by Teachers or School Admin will appear here immediately.",
+        text = "Announcements sent by Teachers or School Admin will appear here.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,

@@ -13,22 +13,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.FamilyRestroom
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
@@ -51,10 +52,13 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AcademicUtils
 import com.example.data.ExamType
 import com.example.data.MarkEntity
+import com.example.data.MarkHistoryEntity
 import com.example.data.NoticeEntity
 import com.example.data.SchoolConstants
 import com.example.data.StudentEntity
 import com.example.data.UserSession
+import com.example.ui.components.AddStudentDialog
+import com.example.ui.components.MarkHistoryView
 import com.example.ui.components.NoticeCard
 import com.example.ui.components.PerformanceLineChart
 import com.example.ui.theme.StatusColors
@@ -65,19 +69,25 @@ import java.util.Locale
 fun ParentPortalScreen(
   session: UserSession,
   student: StudentEntity?,
-  classStudents: List<StudentEntity>,
+  allStudents: List<StudentEntity>,
   marks: List<MarkEntity>,
+  allMarkHistory: List<MarkHistoryEntity>,
   notices: List<NoticeEntity>,
   selectedStudentId: Int?,
   onSelectStudentId: (Int) -> Unit,
+  onAddOrLinkChild: (childName: String, classLevel: Int, parentName: String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=Results, 1=Attendance, 2=Notices
+  var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=Results, 1=Attendance, 2=Mark History, 3=Notices
   var selectedExam by rememberSaveable { mutableStateOf(ExamType.HALF_YEARLY) }
+  var showAddChildDialog by rememberSaveable { mutableStateOf(false) }
 
   if (selectedTab != 0) {
     BackHandler { selectedTab = 0 }
   }
+
+  val childClass = student?.classLevel ?: session.selectedClass
+  val classStudents = allStudents.filter { it.classLevel == childClass }
 
   val childMarksAll = marks.filter { it.studentId == student?.id }
   fun avgForExam(exam: ExamType): Float {
@@ -93,8 +103,10 @@ fun ParentPortalScreen(
   val halfYrPct = avgForExam(ExamType.HALF_YEARLY)
   val growthDelta = halfYrPct - ut1Pct
   val attendancePct = AcademicUtils.attendancePercentage(student?.attendanceHistoryCsv.orEmpty())
-  val classNotices =
-    notices.filter { it.targetClass == null || it.targetClass == session.selectedClass }
+  val lastDate =
+    student?.lastAttendanceDate?.ifBlank { AcademicUtils.todayDateFormatted() }
+      ?: AcademicUtils.todayDateFormatted()
+  val classNotices = notices.filter { it.targetClass == null || it.targetClass == childClass }
   val ptmNotice = classNotices.firstOrNull { it.category == "PTM" }
 
   val activeMarks = childMarksAll.filter { it.examType == selectedExam.id }
@@ -102,6 +114,19 @@ fun ParentPortalScreen(
   val activeMax = activeMarks.sumOf { it.maxMarks }.coerceAtLeast(1)
   val activePct = (activeTotal * 100f) / activeMax
   val activeGrade = AcademicUtils.gradeForPercentage(activePct)
+
+  if (showAddChildDialog) {
+    AddStudentDialog(
+      title = "Add / View Child Report",
+      confirmLabel = "View Report",
+      initialClass = childClass,
+      showParentNameField = false,
+      onDismiss = { showAddChildDialog = false },
+      onConfirm = { childName, chosenClass, _ ->
+        onAddOrLinkChild(childName, chosenClass, session.username)
+      },
+    )
+  }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
@@ -158,12 +183,29 @@ fun ParentPortalScreen(
                 )
                 Text(
                   text =
-                    "${SchoolConstants.SCHOOL_NAME} • Class ${session.selectedClass} • Roll No. ${
+                    "${SchoolConstants.SCHOOL_NAME} • ${SchoolConstants.classDisplayName(childClass)} • Roll No. ${
                       (student?.rollNo ?: 1).toString().padStart(2, '0')
                     }",
                   style = MaterialTheme.typography.bodySmall,
                   color = Color.White.copy(alpha = 0.88f),
                 )
+              }
+              FilledTonalButton(
+                onClick = { showAddChildDialog = true },
+                colors =
+                  ButtonDefaults.filledTonalButtonColors(
+                    containerColor = Color.White,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                  ),
+                modifier = Modifier.testTag("parent_add_child_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.PersonAdd,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Add Child", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
               }
             }
 
@@ -194,7 +236,6 @@ fun ParentPortalScreen(
               )
             }
 
-            // Upcoming PTM Alert
             Surface(
               shape = RoundedCornerShape(14.dp),
               color = Color.White.copy(alpha = 0.16f),
@@ -323,7 +364,7 @@ fun ParentPortalScreen(
         }
       }
 
-      // Quick Switching Tabs: Results, Attendance, Notices
+      // Quick Switching Tabs: Results, Attendance, History, Notices
       item {
         Card(
           shape = RoundedCornerShape(16.dp),
@@ -337,19 +378,25 @@ fun ParentPortalScreen(
             Tab(
               selected = selectedTab == 0,
               onClick = { selectedTab = 0 },
-              text = { Text("Results") },
+              text = { Text("Results", maxLines = 1) },
               modifier = Modifier.testTag("parent_tab_results"),
             )
             Tab(
               selected = selectedTab == 1,
               onClick = { selectedTab = 1 },
-              text = { Text("Attendance") },
+              text = { Text("Attendance", maxLines = 1) },
               modifier = Modifier.testTag("parent_tab_attendance"),
             )
             Tab(
               selected = selectedTab == 2,
               onClick = { selectedTab = 2 },
-              text = { Text("Notices (${classNotices.size})") },
+              text = { Text("History", maxLines = 1) },
+              modifier = Modifier.testTag("parent_tab_history"),
+            )
+            Tab(
+              selected = selectedTab == 3,
+              onClick = { selectedTab = 3 },
+              text = { Text("Notices", maxLines = 1) },
               modifier = Modifier.testTag("parent_tab_notices"),
             )
           }
@@ -360,6 +407,7 @@ fun ParentPortalScreen(
         0 -> {
           item {
             AcademicResultsCard(
+              classLevel = childClass,
               selectedExam = selectedExam,
               onSelectExam = { selectedExam = it },
               marks = activeMarks,
@@ -373,14 +421,25 @@ fun ParentPortalScreen(
             AttendanceCalendarCard(
               attendancePct = attendancePct,
               isPresentToday = student?.isPresentToday ?: true,
+              lastDate = lastDate,
               attendanceCsv = student?.attendanceHistoryCsv.orEmpty(),
-              classLevel = session.selectedClass,
+              classLevel = childClass,
+            )
+          }
+        }
+        2 -> {
+          item {
+            MarkHistoryView(
+              initialClass = childClass,
+              allStudents = allStudents,
+              allMarks = marks,
+              allMarkHistory = allMarkHistory,
             )
           }
         }
         else -> {
           if (classNotices.isEmpty()) {
-            item { EmptyNoticePlaceholder(classLevel = session.selectedClass) }
+            item { EmptyNoticePlaceholder(classLevel = childClass) }
           } else {
             items(classNotices, key = { it.id }) { notice -> NoticeCard(notice = notice) }
           }

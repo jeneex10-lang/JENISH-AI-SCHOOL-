@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -24,16 +25,20 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FactCheck
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,16 +59,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.AcademicUtils
 import com.example.data.ExamType
 import com.example.data.MarkEntity
+import com.example.data.MarkHistoryEntity
 import com.example.data.NoticeEntity
 import com.example.data.SchoolConstants
 import com.example.data.StudentEntity
 import com.example.data.UserSession
+import com.example.ui.components.AccountPhotoCard
+import com.example.ui.components.AddStudentDialog
+import com.example.ui.components.MarkHistoryView
 import com.example.ui.components.NoticeCard
 import com.example.ui.theme.StatusColors
 import java.util.Locale
@@ -71,21 +82,27 @@ import java.util.Locale
 enum class TeacherSection {
   MARKS,
   ATTENDANCE,
+  MARK_HISTORY,
   NOTICES,
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TeacherPortalScreen(
   session: UserSession,
+  profilePhoto: ImageBitmap?,
   allStudents: List<StudentEntity>,
   allMarks: List<MarkEntity>,
+  allMarkHistory: List<MarkHistoryEntity>,
   allNotices: List<NoticeEntity>,
   selectedSection: TeacherSection,
   onSelectSection: (TeacherSection) -> Unit,
+  onUpdateProfilePhoto: (Uri) -> Unit,
+  onRemoveProfilePhoto: () -> Unit,
+  onAddStudent: (name: String, classLevel: Int, parentName: String) -> Unit,
+  onDeleteStudent: (StudentEntity) -> Unit,
   onSaveMarks: (classLevel: Int, examType: ExamType, maxMarks: Int, editedMarks: Map<Pair<Int, String>, Int>) -> Unit,
   onSaveAttendance: (classLevel: Int, attendanceMap: Map<Int, Boolean>) -> Unit,
-  onPublishClassNotice: (title: String, message: String, targetClass: Int, category: String) -> Unit,
+  onPublishNotice: (title: String, message: String, targetClass: Int?, category: String) -> Unit,
   onDeleteNotice: (Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -101,8 +118,15 @@ fun TeacherPortalScreen(
         TeacherMarksEditor(
           activeClass = activeClass,
           onClassChange = { activeClass = it },
+          username = session.username,
+          roleLabel = "Teacher",
+          profilePhoto = profilePhoto,
+          onUpdateProfilePhoto = onUpdateProfilePhoto,
+          onRemoveProfilePhoto = onRemoveProfilePhoto,
           allStudents = allStudents,
           allMarks = allMarks,
+          onAddStudent = onAddStudent,
+          onDeleteStudent = onDeleteStudent,
           onSaveMarks = onSaveMarks,
         )
       TeacherSection.ATTENDANCE ->
@@ -110,13 +134,28 @@ fun TeacherPortalScreen(
           activeClass = activeClass,
           onClassChange = { activeClass = it },
           allStudents = allStudents,
+          onAddStudent = onAddStudent,
           onSaveAttendance = onSaveAttendance,
         )
+      TeacherSection.MARK_HISTORY ->
+        LazyColumn(
+          modifier = Modifier.fillMaxSize().widthIn(max = 860.dp),
+          contentPadding = PaddingValues(16.dp),
+        ) {
+          item {
+            MarkHistoryView(
+              initialClass = activeClass,
+              allStudents = allStudents,
+              allMarks = allMarks,
+              allMarkHistory = allMarkHistory,
+            )
+          }
+        }
       TeacherSection.NOTICES ->
         TeacherNoticeComposer(
           initialClass = activeClass,
           allNotices = allNotices,
-          onPublishClassNotice = onPublishClassNotice,
+          onPublishNotice = onPublishNotice,
           onDeleteNotice = onDeleteNotice,
         )
     }
@@ -125,10 +164,11 @@ fun TeacherPortalScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ClassSelectorCard(
+fun ClassSelectorCard(
   title: String,
   activeClass: Int,
   onClassChange: (Int) -> Unit,
+  onAddStudentClick: (() -> Unit)? = null,
 ) {
   Card(
     shape = RoundedCornerShape(18.dp),
@@ -136,20 +176,41 @@ private fun ClassSelectorCard(
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
   ) {
     Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = title,
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.Bold,
+          modifier = Modifier.weight(1f),
+        )
+        if (onAddStudentClick != null) {
+          FilledTonalButton(
+            onClick = onAddStudentClick,
+            modifier = Modifier.testTag("add_student_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.PersonAdd,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Add Student")
+          }
+        }
+      }
       FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         SchoolConstants.CLASSES.forEach { classNum ->
           FilterChip(
             selected = activeClass == classNum,
             onClick = { onClassChange(classNum) },
-            label = { Text("Class $classNum") },
+            label = { Text(SchoolConstants.classDisplayName(classNum)) },
             modifier = Modifier.testTag("teacher_class_chip_$classNum"),
           )
         }
@@ -160,16 +221,29 @@ private fun ClassSelectorCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TeacherMarksEditor(
+fun TeacherMarksEditor(
   activeClass: Int,
   onClassChange: (Int) -> Unit,
+  username: String,
+  roleLabel: String,
+  profilePhoto: ImageBitmap?,
+  onUpdateProfilePhoto: (Uri) -> Unit,
+  onRemoveProfilePhoto: () -> Unit,
   allStudents: List<StudentEntity>,
   allMarks: List<MarkEntity>,
+  onAddStudent: (name: String, classLevel: Int, parentName: String) -> Unit,
+  onDeleteStudent: (StudentEntity) -> Unit,
   onSaveMarks: (Int, ExamType, Int, Map<Pair<Int, String>, Int>) -> Unit,
 ) {
   var selectedExam by rememberSaveable { mutableStateOf(ExamType.HALF_YEARLY) }
-  var selectedSubject by rememberSaveable { mutableStateOf(SchoolConstants.SUBJECTS.first()) }
-  var maxMarks by rememberSaveable { mutableIntStateOf(selectedExam.defaultMaxMarks) }
+  val classSubjects = SchoolConstants.subjectsForClass(activeClass)
+  var selectedSubject by rememberSaveable(activeClass) { mutableStateOf(classSubjects.first()) }
+  var maxMarks by rememberSaveable { mutableIntStateOf(SchoolConstants.DEFAULT_MAX_MARKS) }
+  var showAddStudentDialog by rememberSaveable { mutableStateOf(false) }
+
+  if (selectedSubject !in classSubjects) {
+    selectedSubject = classSubjects.first()
+  }
 
   val classStudents = allStudents.filter { it.classLevel == activeClass }
   val classExamMarks =
@@ -177,7 +251,6 @@ private fun TeacherMarksEditor(
 
   val draftMarks = remember { mutableStateMapOf<Pair<Int, String>, Int>() }
 
-  // Sync draft state whenever class, exam, or DB marks update
   LaunchedEffect(activeClass, selectedExam, classExamMarks) {
     draftMarks.clear()
     classExamMarks.forEach { mark ->
@@ -186,14 +259,13 @@ private fun TeacherMarksEditor(
     classExamMarks.firstOrNull()?.let { first -> maxMarks = first.maxMarks }
   }
 
-  // Live auto-calculated class average across all subjects for selected exam
   val avgPercentage =
     if (classStudents.isEmpty()) 0f
     else {
       var sumGot = 0
       var sumMax = 0
       classStudents.forEach { st ->
-        SchoolConstants.SUBJECTS.forEach { subj ->
+        classSubjects.forEach { subj ->
           sumGot += (draftMarks[st.id to subj] ?: 0).coerceIn(0, maxMarks)
           sumMax += maxMarks
         }
@@ -201,16 +273,40 @@ private fun TeacherMarksEditor(
       if (sumMax == 0) 0f else (sumGot * 100f) / sumMax
     }
 
+  if (showAddStudentDialog) {
+    AddStudentDialog(
+      title = "Add New Student",
+      confirmLabel = "Add Student",
+      initialClass = activeClass,
+      onDismiss = { showAddStudentDialog = false },
+      onConfirm = { name, cls, parent ->
+        onAddStudent(name, cls, parent)
+        onClassChange(cls)
+      },
+    )
+  }
+
   LazyColumn(
     modifier = Modifier.fillMaxSize().widthIn(max = 860.dp),
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     item {
+      AccountPhotoCard(
+        username = username,
+        roleLabel = roleLabel,
+        profilePhoto = profilePhoto,
+        onPhotoPicked = onUpdateProfilePhoto,
+        onPhotoRemoved = onRemoveProfilePhoto,
+      )
+    }
+
+    item {
       ClassSelectorCard(
-        title = "Select Class (1–8) for Marks",
+        title = "Select Class (Balvatika – Class 8)",
         activeClass = activeClass,
         onClassChange = onClassChange,
+        onAddStudentClick = { showAddStudentDialog = true },
       )
     }
 
@@ -257,10 +353,7 @@ private fun TeacherMarksEditor(
             ExamType.entries.forEach { exam ->
               FilterChip(
                 selected = selectedExam == exam,
-                onClick = {
-                  selectedExam = exam
-                  maxMarks = exam.defaultMaxMarks
-                },
+                onClick = { selectedExam = exam },
                 label = { Text(exam.label) },
                 modifier = Modifier.testTag("teacher_exam_${exam.id}"),
               )
@@ -269,7 +362,7 @@ private fun TeacherMarksEditor(
 
           Text("Max Marks Scale", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(50, 100).forEach { scale ->
+            listOf(80, 50, 100).forEach { scale ->
               FilterChip(
                 selected = maxMarks == scale,
                 onClick = {
@@ -285,12 +378,16 @@ private fun TeacherMarksEditor(
             }
           }
 
-          Text("Subject", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(
+            text = "${SchoolConstants.classDisplayName(activeClass)} Subjects",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
           FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            SchoolConstants.SUBJECTS.forEach { subj ->
+            classSubjects.forEach { subj ->
               FilterChip(
                 selected = selectedSubject == subj,
                 onClick = { selectedSubject = subj },
@@ -307,8 +404,8 @@ private fun TeacherMarksEditor(
       val key = student.id to selectedSubject
       val currentScore = draftMarks[key] ?: 0
       val studentTotal =
-        SchoolConstants.SUBJECTS.sumOf { s -> (draftMarks[student.id to s] ?: 0).coerceIn(0, maxMarks) }
-      val studentMax = maxMarks * SchoolConstants.SUBJECTS.size
+        classSubjects.sumOf { s -> (draftMarks[student.id to s] ?: 0).coerceIn(0, maxMarks) }
+      val studentMax = maxMarks * classSubjects.size
       val studentPct = if (studentMax == 0) 0f else (studentTotal * 100f) / studentMax
 
       Card(
@@ -317,9 +414,9 @@ private fun TeacherMarksEditor(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
       ) {
         Row(
-          modifier = Modifier.fillMaxWidth().padding(14.dp),
+          modifier = Modifier.fillMaxWidth().padding(12.dp),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -328,7 +425,7 @@ private fun TeacherMarksEditor(
               fontWeight = FontWeight.Bold,
             )
             Text(
-              text = String.format(Locale.US, "Overall: %.1f%% (%s)", studentPct, selectedSubject),
+              text = String.format(Locale.US, "Avg: %.1f%% • %s", studentPct, selectedSubject),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -352,7 +449,7 @@ private fun TeacherMarksEditor(
             suffix = { Text("/$maxMarks", style = MaterialTheme.typography.bodySmall) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.width(104.dp).testTag("mark_input_${student.rollNo}"),
+            modifier = Modifier.width(96.dp).testTag("mark_input_${student.rollNo}"),
           )
 
           IconButton(
@@ -360,6 +457,17 @@ private fun TeacherMarksEditor(
             modifier = Modifier.testTag("inc_mark_${student.rollNo}"),
           ) {
             Icon(imageVector = Icons.Filled.Add, contentDescription = "Increase mark")
+          }
+
+          IconButton(
+            onClick = { onDeleteStudent(student) },
+            modifier = Modifier.testTag("delete_student_${student.rollNo}"),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.DeleteOutline,
+              contentDescription = "Remove ${student.name}",
+              tint = StatusColors.Danger,
+            )
           }
         }
       }
@@ -374,7 +482,7 @@ private fun TeacherMarksEditor(
         Icon(imageVector = Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-          text = "Save Class $activeClass Marks & Sync Portals",
+          text = "Save ${SchoolConstants.classDisplayName(activeClass)} Marks",
           style = MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Bold,
         )
@@ -384,14 +492,17 @@ private fun TeacherMarksEditor(
 }
 
 @Composable
-private fun TeacherAttendanceMarker(
+fun TeacherAttendanceMarker(
   activeClass: Int,
   onClassChange: (Int) -> Unit,
   allStudents: List<StudentEntity>,
+  onAddStudent: (name: String, classLevel: Int, parentName: String) -> Unit,
   onSaveAttendance: (Int, Map<Int, Boolean>) -> Unit,
 ) {
   val classStudents = allStudents.filter { it.classLevel == activeClass }
   val draftAttendance = remember { mutableStateMapOf<Int, Boolean>() }
+  var showAddStudentDialog by rememberSaveable { mutableStateOf(false) }
+  val todayAutomaticDate = remember { AcademicUtils.todayDateWithDay() }
 
   LaunchedEffect(activeClass, classStudents) {
     draftAttendance.clear()
@@ -400,6 +511,19 @@ private fun TeacherAttendanceMarker(
 
   val presentCount = classStudents.count { draftAttendance[it.id] ?: it.isPresentToday }
 
+  if (showAddStudentDialog) {
+    AddStudentDialog(
+      title = "Add New Student",
+      confirmLabel = "Add Student",
+      initialClass = activeClass,
+      onDismiss = { showAddStudentDialog = false },
+      onConfirm = { name, cls, parent ->
+        onAddStudent(name, cls, parent)
+        onClassChange(cls)
+      },
+    )
+  }
+
   LazyColumn(
     modifier = Modifier.fillMaxSize().widthIn(max = 860.dp),
     contentPadding = PaddingValues(16.dp),
@@ -407,9 +531,10 @@ private fun TeacherAttendanceMarker(
   ) {
     item {
       ClassSelectorCard(
-        title = "Select Class (1–8) for Attendance",
+        title = "Select Class for Attendance",
         activeClass = activeClass,
         onClassChange = onClassChange,
+        onAddStudentClick = { showAddStudentDialog = true },
       )
     }
 
@@ -419,38 +544,65 @@ private fun TeacherAttendanceMarker(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(16.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Icon(
-              imageVector = Icons.Filled.FactCheck,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.primary,
-            )
-            Column {
-              Text(
-                text = "Today's Roll Call — Class $activeClass",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              modifier = Modifier.weight(1f),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.FactCheck,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
               )
-              Text(
-                text = "$presentCount of ${classStudents.size} students marked Present",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
+              Column {
+                Text(
+                  text = "Roll Call — ${SchoolConstants.classDisplayName(activeClass)}",
+                  style = MaterialTheme.typography.titleMedium,
+                  fontWeight = FontWeight.Bold,
+                )
+                Text(
+                  text = "$presentCount of ${classStudents.size} Present",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+            OutlinedButton(
+              onClick = { classStudents.forEach { draftAttendance[it.id] = true } },
+              modifier = Modifier.testTag("mark_all_present_button"),
+            ) {
+              Text("All Present")
             }
           }
-          OutlinedButton(
-            onClick = { classStudents.forEach { draftAttendance[it.id] = true } },
-            modifier = Modifier.testTag("mark_all_present_button"),
+
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
           ) {
-            Text("All Present")
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.CalendarToday,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+              )
+              Text(
+                text = "Auto Date: $todayAutomaticDate",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+              )
+            }
           }
         }
       }
@@ -508,7 +660,7 @@ private fun TeacherAttendanceMarker(
         Icon(imageVector = Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-          text = "Save Class $activeClass Attendance",
+          text = "Save ${SchoolConstants.classDisplayName(activeClass)} Attendance",
           style = MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Bold,
         )
@@ -519,19 +671,21 @@ private fun TeacherAttendanceMarker(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TeacherNoticeComposer(
+fun TeacherNoticeComposer(
   initialClass: Int,
   allNotices: List<NoticeEntity>,
-  onPublishClassNotice: (title: String, message: String, targetClass: Int, category: String) -> Unit,
+  onPublishNotice: (title: String, message: String, targetClass: Int?, category: String) -> Unit,
   onDeleteNotice: (Int) -> Unit,
 ) {
-  var targetClass by rememberSaveable { mutableIntStateOf(initialClass) }
+  // null = All School (Balvatika & Classes 1-8)
+  var targetClass by rememberSaveable { mutableStateOf<Int?>(null) }
   var title by rememberSaveable { mutableStateOf("") }
   var message by rememberSaveable { mutableStateOf("") }
   var category by rememberSaveable { mutableStateOf("Academic") }
 
   val filteredNotices =
-    allNotices.filter { it.targetClass == targetClass || it.targetClass == null }
+    if (targetClass == null) allNotices
+    else allNotices.filter { it.targetClass == targetClass || it.targetClass == null }
 
   LazyColumn(
     modifier = Modifier.fillMaxSize().widthIn(max = 860.dp),
@@ -556,30 +710,34 @@ private fun TeacherNoticeComposer(
               tint = MaterialTheme.colorScheme.primary,
             )
             Text(
-              text = "Class-Wise Notice Publisher",
+              text = "Notice Board & Announcements",
               style = MaterialTheme.typography.titleLarge,
               fontWeight = FontWeight.Bold,
             )
           }
 
-          // Step 1
-          StepBadgeHeader(stepNumber = 1, label = "Select Class (Classes 1 to 8)")
+          StepBadgeHeader(stepNumber = 1, label = "Select Audience (All School or Specific Class)")
           FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
           ) {
+            FilterChip(
+              selected = targetClass == null,
+              onClick = { targetClass = null },
+              label = { Text("All School (All Classes)") },
+              modifier = Modifier.testTag("notice_target_all_school"),
+            )
             SchoolConstants.CLASSES.forEach { classNum ->
               FilterChip(
                 selected = targetClass == classNum,
                 onClick = { targetClass = classNum },
-                label = { Text("Class $classNum") },
+                label = { Text(SchoolConstants.classDisplayName(classNum)) },
                 modifier = Modifier.testTag("notice_target_class_$classNum"),
               )
             }
           }
 
-          // Step 2
-          StepBadgeHeader(stepNumber = 2, label = "Write Notice")
+          StepBadgeHeader(stepNumber = 2, label = "Write Announcement / Notice")
           FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Academic", "Event", "PTM", "General").forEach { cat ->
               FilterChip(
@@ -592,8 +750,13 @@ private fun TeacherNoticeComposer(
           OutlinedTextField(
             value = title,
             onValueChange = { title = it },
-            label = { Text("Notice Title") },
-            placeholder = { Text("e.g., Class $targetClass Homework & Quiz") },
+            label = { Text("Announcement Title") },
+            placeholder = {
+              Text(
+                if (targetClass == null) "e.g., School Holiday / Annual Day"
+                else "e.g., ${SchoolConstants.classDisplayName(targetClass!!)} Homework"
+              )
+            },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().testTag("teacher_notice_title_input"),
@@ -601,21 +764,23 @@ private fun TeacherNoticeComposer(
           OutlinedTextField(
             value = message,
             onValueChange = { message = it },
-            label = { Text("Notice Message") },
-            placeholder = { Text("Write clear instructions for Class $targetClass students & parents...") },
+            label = { Text("Announcement Message") },
             minLines = 3,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().testTag("teacher_notice_message_input"),
           )
 
-          // Step 3
           StepBadgeHeader(stepNumber = 3, label = "Publish")
           Surface(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
           ) {
             Text(
-              text = "Target Audience: ONLY Students and Parents of Class $targetClass will receive this notice.",
+              text =
+                if (targetClass == null)
+                  "Target Audience: ALL classes (Balvatika & Class 1 to 8), Teachers & Parents."
+                else
+                  "Target Audience: ONLY Students & Parents of ${SchoolConstants.classDisplayName(targetClass!!)}.",
               style = MaterialTheme.typography.bodySmall,
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -625,7 +790,7 @@ private fun TeacherNoticeComposer(
 
           Button(
             onClick = {
-              onPublishClassNotice(title, message, targetClass, category)
+              onPublishNotice(title, message, targetClass, category)
               title = ""
               message = ""
             },
@@ -639,7 +804,12 @@ private fun TeacherNoticeComposer(
               modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Publish to Class $targetClass", fontWeight = FontWeight.Bold)
+            Text(
+              text =
+                if (targetClass == null) "Publish to All School"
+                else "Publish to ${SchoolConstants.classDisplayName(targetClass!!)}",
+              fontWeight = FontWeight.Bold,
+            )
           }
         }
       }
@@ -647,7 +817,9 @@ private fun TeacherNoticeComposer(
 
     item {
       SectionTitleRow(
-        title = "Class $targetClass & School Notices",
+        title =
+          if (targetClass == null) "All School & Class Notices"
+          else "${SchoolConstants.classDisplayName(targetClass!!)} & School Notices",
         count = filteredNotices.size,
         icon = Icons.Filled.Campaign,
       )
@@ -656,7 +828,7 @@ private fun TeacherNoticeComposer(
     items(filteredNotices, key = { it.id }) { notice ->
       NoticeCard(
         notice = notice,
-        canDelete = notice.targetClass == targetClass && notice.authorRole == "Teacher",
+        canDelete = true,
         onDelete = { onDeleteNotice(notice.id) },
       )
     }

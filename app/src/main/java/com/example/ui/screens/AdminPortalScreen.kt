@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -28,11 +29,13 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -40,22 +43,29 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.ExamType
 import com.example.data.MarkEntity
+import com.example.data.MarkHistoryEntity
 import com.example.data.NoticeEntity
 import com.example.data.SchoolConstants
 import com.example.data.StudentEntity
+import com.example.data.UserSession
+import com.example.ui.components.AccountPhotoCard
+import com.example.ui.components.AddStudentDialog
 import com.example.ui.components.ClassBarChart
+import com.example.ui.components.MarkHistoryView
 import com.example.ui.components.NoticeCard
 import com.example.ui.components.PerformanceLineChart
 import com.example.ui.components.StudentProgressDonutChart
@@ -64,18 +74,28 @@ import java.util.Locale
 
 enum class AdminSection {
   DASHBOARD,
-  ANALYTICS,
+  MARKS,
+  ATTENDANCE,
+  MARK_HISTORY,
   NOTICE_HUB,
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminPortalScreen(
+  session: UserSession,
+  profilePhoto: ImageBitmap?,
   allStudents: List<StudentEntity>,
   allMarks: List<MarkEntity>,
+  allMarkHistory: List<MarkHistoryEntity>,
   allNotices: List<NoticeEntity>,
   selectedSection: AdminSection,
   onSelectSection: (AdminSection) -> Unit,
+  onUpdateProfilePhoto: (Uri) -> Unit,
+  onRemoveProfilePhoto: () -> Unit,
+  onAddStudent: (name: String, classLevel: Int, parentName: String) -> Unit,
+  onDeleteStudent: (StudentEntity) -> Unit,
+  onSaveMarks: (classLevel: Int, examType: ExamType, maxMarks: Int, editedMarks: Map<Pair<Int, String>, Int>) -> Unit,
+  onSaveAttendance: (classLevel: Int, attendanceMap: Map<Int, Boolean>) -> Unit,
   onPublishSchoolNotice: (title: String, message: String, targetClass: Int?, category: String) -> Unit,
   onDeleteNotice: (Int) -> Unit,
   modifier: Modifier = Modifier,
@@ -84,8 +104,87 @@ fun AdminPortalScreen(
     BackHandler { onSelectSection(AdminSection.DASHBOARD) }
   }
 
-  // null = All Classes (1..8), 1..8 = Specific Class Filter
+  var activeClass by rememberSaveable { mutableIntStateOf(session.selectedClass) }
+
+  Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    when (selectedSection) {
+      AdminSection.DASHBOARD ->
+        AdminDashboardOverview(
+          username = session.username,
+          profilePhoto = profilePhoto,
+          allStudents = allStudents,
+          allMarks = allMarks,
+          allNotices = allNotices,
+          onUpdateProfilePhoto = onUpdateProfilePhoto,
+          onRemoveProfilePhoto = onRemoveProfilePhoto,
+          onAddStudent = onAddStudent,
+          onPublishSchoolNotice = onPublishSchoolNotice,
+          onDeleteNotice = onDeleteNotice,
+        )
+      AdminSection.MARKS ->
+        TeacherMarksEditor(
+          activeClass = activeClass,
+          onClassChange = { activeClass = it },
+          username = session.username,
+          roleLabel = "Admin",
+          profilePhoto = profilePhoto,
+          onUpdateProfilePhoto = onUpdateProfilePhoto,
+          onRemoveProfilePhoto = onRemoveProfilePhoto,
+          allStudents = allStudents,
+          allMarks = allMarks,
+          onAddStudent = onAddStudent,
+          onDeleteStudent = onDeleteStudent,
+          onSaveMarks = onSaveMarks,
+        )
+      AdminSection.ATTENDANCE ->
+        TeacherAttendanceMarker(
+          activeClass = activeClass,
+          onClassChange = { activeClass = it },
+          allStudents = allStudents,
+          onAddStudent = onAddStudent,
+          onSaveAttendance = onSaveAttendance,
+        )
+      AdminSection.MARK_HISTORY ->
+        LazyColumn(
+          modifier = Modifier.fillMaxSize().widthIn(max = 960.dp),
+          contentPadding = PaddingValues(16.dp),
+        ) {
+          item {
+            MarkHistoryView(
+              initialClass = activeClass,
+              allStudents = allStudents,
+              allMarks = allMarks,
+              allMarkHistory = allMarkHistory,
+            )
+          }
+        }
+      AdminSection.NOTICE_HUB ->
+        TeacherNoticeComposer(
+          initialClass = activeClass,
+          allNotices = allNotices,
+          onPublishNotice = onPublishSchoolNotice,
+          onDeleteNotice = onDeleteNotice,
+        )
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminDashboardOverview(
+  username: String,
+  profilePhoto: ImageBitmap?,
+  allStudents: List<StudentEntity>,
+  allMarks: List<MarkEntity>,
+  allNotices: List<NoticeEntity>,
+  onUpdateProfilePhoto: (Uri) -> Unit,
+  onRemoveProfilePhoto: () -> Unit,
+  onAddStudent: (name: String, classLevel: Int, parentName: String) -> Unit,
+  onPublishSchoolNotice: (title: String, message: String, targetClass: Int?, category: String) -> Unit,
+  onDeleteNotice: (Int) -> Unit,
+) {
   var filterClass by rememberSaveable { mutableStateOf<Int?>(null) }
+  var showAddStudentDialog by rememberSaveable { mutableStateOf(false) }
 
   val scopedStudents =
     if (filterClass == null) allStudents else allStudents.filter { it.classLevel == filterClass }
@@ -110,7 +209,6 @@ fun AdminPortalScreen(
 
   val noticesCount = scopedNotices.size
 
-  // Class-wise academic averages C1..C8 (using Half-Yearly or all marks)
   val classAverages =
     SchoolConstants.CLASSES.map { cls ->
       val clsMarks = allMarks.filter { it.classLevel == cls }
@@ -121,10 +219,9 @@ fun AdminPortalScreen(
           val max = clsMarks.sumOf { it.maxMarks }.coerceAtLeast(1)
           (got * 100f) / max
         }
-      "C$cls" to avg
+      SchoolConstants.classShortLabel(cls) to avg
     }
 
-  // Student Progress Donut counts: compare UT1 vs Half-Yearly per scoped student
   var improving = 0
   var steady = 0
   var needsAttention = 0
@@ -145,7 +242,6 @@ fun AdminPortalScreen(
     }
   }
 
-  // Weekly Attendance Trend Mon–Sat (Saturday anchored to live todayAttendancePct)
   val baseSat = todayAttendancePct.toFloat().coerceIn(50f, 100f)
   val weeklyTrend =
     listOf(
@@ -157,235 +253,257 @@ fun AdminPortalScreen(
       "Sat" to baseSat,
     )
 
-  Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    LazyColumn(
-      modifier = Modifier.fillMaxSize().widthIn(max = 960.dp),
-      contentPadding = PaddingValues(16.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-      // School Management Scope Filter
-      item {
-        Card(
-          shape = RoundedCornerShape(18.dp),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+  if (showAddStudentDialog) {
+    AddStudentDialog(
+      title = "Add New Student",
+      confirmLabel = "Add Student",
+      initialClass = filterClass ?: 1,
+      onDismiss = { showAddStudentDialog = false },
+      onConfirm = { name, cls, parent -> onAddStudent(name, cls, parent) },
+    )
+  }
+
+  LazyColumn(
+    modifier = Modifier.fillMaxSize().widthIn(max = 960.dp),
+    contentPadding = PaddingValues(16.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+  ) {
+    item {
+      AccountPhotoCard(
+        username = username,
+        roleLabel = "Admin",
+        profilePhoto = profilePhoto,
+        onPhotoPicked = onUpdateProfilePhoto,
+        onPhotoRemoved = onRemoveProfilePhoto,
+      )
+    }
+
+    item {
+      Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(14.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
               Text(
                 text = "${SchoolConstants.SCHOOL_NAME} Overview",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
               )
               Text(
-                text = if (filterClass == null) "All Classes (1–8)" else "Class $filterClass",
+                text =
+                  if (filterClass == null) "All Classes (Balvatika & Class 1–8)"
+                  else SchoolConstants.classDisplayName(filterClass!!),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
               )
             }
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              verticalArrangement = Arrangement.spacedBy(4.dp),
+            FilledTonalButton(
+              onClick = { showAddStudentDialog = true },
+              modifier = Modifier.testTag("admin_add_student_button"),
             ) {
+              Icon(imageVector = Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Add Student")
+            }
+          }
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            FilterChip(
+              selected = filterClass == null,
+              onClick = { filterClass = null },
+              label = { Text("All School (BV & C1–C8)") },
+              modifier = Modifier.testTag("admin_filter_all"),
+            )
+            SchoolConstants.CLASSES.forEach { cls ->
               FilterChip(
-                selected = filterClass == null,
-                onClick = { filterClass = null },
-                label = { Text("All Classes (1–8)") },
-                modifier = Modifier.testTag("admin_filter_all"),
-              )
-              SchoolConstants.CLASSES.forEach { cls ->
-                FilterChip(
-                  selected = filterClass == cls,
-                  onClick = { filterClass = cls },
-                  label = { Text("C$cls") },
-                  modifier = Modifier.testTag("admin_filter_c$cls"),
-                )
-              }
-            }
-          }
-        }
-      }
-
-      if (selectedSection == AdminSection.DASHBOARD || selectedSection == AdminSection.ANALYTICS) {
-        // 4 KPI Cards
-        item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              AdminKpiCard(
-                title = "Total Students",
-                value = "$totalStudents",
-                subtitle = if (filterClass == null) "Classes 1–8" else "Class $filterClass",
-                icon = Icons.Filled.Groups,
-                accent = MaterialTheme.colorScheme.primary,
-                bg = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.weight(1f),
-              )
-              AdminKpiCard(
-                title = "Today's Attendance",
-                value = "$todayAttendancePct%",
-                subtitle = "$presentToday/$totalStudents Present",
-                icon = Icons.Filled.CheckCircle,
-                accent = StatusColors.Success,
-                bg = StatusColors.SuccessBg,
-                modifier = Modifier.weight(1f),
-              )
-            }
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              AdminKpiCard(
-                title = "Avg School Score",
-                value = String.format(Locale.US, "%.1f%%", avgSchoolScore),
-                subtitle = "All Exams Combined",
-                icon = Icons.Filled.School,
-                accent = MaterialTheme.colorScheme.secondary,
-                bg = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.weight(1f),
-              )
-              AdminKpiCard(
-                title = "Notices This Week",
-                value = "$noticesCount",
-                subtitle = "Active Broadcasts",
-                icon = Icons.Filled.Campaign,
-                accent = StatusColors.Warning,
-                bg = StatusColors.WarningBg,
-                modifier = Modifier.weight(1f),
-              )
-            }
-          }
-        }
-
-        // Weekly Attendance Trend Line Chart (Mon–Sat)
-        item {
-          Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
-          ) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.AutoMirrored.Filled.TrendingUp,
-                  contentDescription = null,
-                  tint = StatusColors.Success,
-                )
-                Text(
-                  text = "Weekly Attendance Trend (Mon–Sat)",
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.Bold,
-                )
-              }
-              PerformanceLineChart(
-                points = weeklyTrend,
-                lineColor = StatusColors.Success,
-                minY = 50f,
-                maxY = 100f,
-              )
-            }
-          }
-        }
-
-        // Student Progress Donut Chart
-        item {
-          Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
-          ) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Filled.DonutLarge,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                  text = "Student Progress Distribution",
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.Bold,
-                )
-              }
-              StudentProgressDonutChart(
-                improvingCount = improving,
-                steadyCount = steady,
-                needsAttentionCount = needsAttention,
-              )
-            }
-          }
-        }
-
-        // Class-Wise Academic Performance Bar Chart (C1..C8)
-        item {
-          Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
-          ) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Filled.BarChart,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                  text = "Class-Wise Academic Performance (C1–C8)",
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.Bold,
-                )
-              }
-              ClassBarChart(
-                items = classAverages,
-                highlightedIndex = filterClass?.minus(1),
-                barColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
-                highlightColor = MaterialTheme.colorScheme.tertiary,
+                selected = filterClass == cls,
+                onClick = { filterClass = cls },
+                label = { Text(SchoolConstants.classShortLabel(cls)) },
+                modifier = Modifier.testTag("admin_filter_c$cls"),
               )
             }
           }
         }
       }
+    }
 
-      if (selectedSection == AdminSection.DASHBOARD || selectedSection == AdminSection.NOTICE_HUB) {
-        // Central Notice Hub
-        item {
-          CentralNoticeHubCard(onPublish = onPublishSchoolNotice)
-        }
-        item {
-          SectionTitleRow(
-            title = "Broadcasted Notices",
-            count = scopedNotices.size,
-            icon = Icons.Filled.Analytics,
+    item {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          AdminKpiCard(
+            title = "Total Students",
+            value = "$totalStudents",
+            subtitle =
+              if (filterClass == null) "Balvatika & C1–C8"
+              else SchoolConstants.classDisplayName(filterClass!!),
+            icon = Icons.Filled.Groups,
+            accent = MaterialTheme.colorScheme.primary,
+            bg = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.weight(1f),
+          )
+          AdminKpiCard(
+            title = "Today's Attendance",
+            value = "$todayAttendancePct%",
+            subtitle = "$presentToday/$totalStudents Present",
+            icon = Icons.Filled.CheckCircle,
+            accent = StatusColors.Success,
+            bg = StatusColors.SuccessBg,
+            modifier = Modifier.weight(1f),
           )
         }
-        items(scopedNotices, key = { it.id }) { notice ->
-          NoticeCard(
-            notice = notice,
-            canDelete = true,
-            onDelete = { onDeleteNotice(notice.id) },
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          AdminKpiCard(
+            title = "Avg School Score",
+            value = String.format(Locale.US, "%.1f%%", avgSchoolScore),
+            subtitle = "Out of 80 Marks",
+            icon = Icons.Filled.School,
+            accent = MaterialTheme.colorScheme.secondary,
+            bg = MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier.weight(1f),
+          )
+          AdminKpiCard(
+            title = "Notices This Week",
+            value = "$noticesCount",
+            subtitle = "Active Broadcasts",
+            icon = Icons.Filled.Campaign,
+            accent = StatusColors.Warning,
+            bg = StatusColors.WarningBg,
+            modifier = Modifier.weight(1f),
           )
         }
       }
+    }
+
+    item {
+      Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+      ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.TrendingUp,
+              contentDescription = null,
+              tint = StatusColors.Success,
+            )
+            Text(
+              text = "Weekly Attendance Trend (Mon–Sat)",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+          PerformanceLineChart(
+            points = weeklyTrend,
+            lineColor = StatusColors.Success,
+            minY = 50f,
+            maxY = 100f,
+          )
+        }
+      }
+    }
+
+    item {
+      Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+      ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.DonutLarge,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+              text = "Student Progress Distribution",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+          StudentProgressDonutChart(
+            improvingCount = improving,
+            steadyCount = steady,
+            needsAttentionCount = needsAttention,
+          )
+        }
+      }
+    }
+
+    item {
+      Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+      ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.BarChart,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+              text = "Class-Wise Academic Performance (BV & C1–C8)",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+          ClassBarChart(
+            items = classAverages,
+            highlightedIndex = filterClass,
+            barColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
+            highlightColor = MaterialTheme.colorScheme.tertiary,
+          )
+        }
+      }
+    }
+
+    item { CentralNoticeHubCard(onPublish = onPublishSchoolNotice) }
+
+    item {
+      SectionTitleRow(
+        title = "Broadcasted Notices",
+        count = scopedNotices.size,
+        icon = Icons.Filled.Analytics,
+      )
+    }
+
+    items(scopedNotices, key = { it.id }) { notice ->
+      NoticeCard(
+        notice = notice,
+        canDelete = true,
+        onDelete = { onDeleteNotice(notice.id) },
+      )
     }
   }
 }
@@ -476,7 +594,7 @@ private fun CentralNoticeHubCard(
             fontWeight = FontWeight.Bold,
           )
           Text(
-            text = "Broadcast school-wide announcements for ${SchoolConstants.SCHOOL_NAME}",
+            text = "Broadcast announcements across ${SchoolConstants.SCHOOL_NAME}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -484,20 +602,20 @@ private fun CentralNoticeHubCard(
       }
 
       FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         FilterChip(
           selected = targetClass == null,
           onClick = { targetClass = null },
-          label = { Text("All Classes (1–8), Teachers & Parents") },
+          label = { Text("All School (BV & C1–C8)") },
           modifier = Modifier.testTag("admin_notice_all_classes"),
         )
         SchoolConstants.CLASSES.forEach { cls ->
           FilterChip(
             selected = targetClass == cls,
             onClick = { targetClass = cls },
-            label = { Text("C$cls") },
+            label = { Text(SchoolConstants.classShortLabel(cls)) },
           )
         }
       }
@@ -544,8 +662,8 @@ private fun CentralNoticeHubCard(
         Spacer(modifier = Modifier.width(8.dp))
         Text(
           text =
-            if (targetClass == null) "Broadcast School-Wide Announcement"
-            else "Publish to Class $targetClass",
+            if (targetClass == null) "Broadcast All-School Announcement"
+            else "Publish to ${SchoolConstants.classDisplayName(targetClass!!)}",
           fontWeight = FontWeight.Bold,
         )
       }

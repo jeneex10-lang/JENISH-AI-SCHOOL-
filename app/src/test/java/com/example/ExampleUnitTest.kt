@@ -4,37 +4,64 @@ import com.example.data.AcademicUtils
 import com.example.data.ExamType
 import com.example.data.SchoolConstants
 import com.example.data.SchoolSeedData
+import com.example.data.UserRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExampleUnitTest {
   @Test
-  fun schoolConstants_enforceStrictPasswordAndClasses1To8() {
-    assertEquals("JENISH", SchoolConstants.requiredPasswordForRole(com.example.data.UserRole.STUDENT))
-    assertEquals("APP BY JENISH", SchoolConstants.requiredPasswordForRole(com.example.data.UserRole.PARENT))
-    assertEquals("MADE BY JENISH", SchoolConstants.requiredPasswordForRole(com.example.data.UserRole.TEACHER))
-    assertEquals("JENISH AI ADMIN", SchoolConstants.requiredPasswordForRole(com.example.data.UserRole.ADMIN))
-    assertEquals((1..8).toList(), SchoolConstants.CLASSES)
-    assertEquals(6, SchoolConstants.SUBJECTS.size)
+  fun schoolConstants_enforcePasswordsBalvatikaAndClassSubjects() {
+    assertEquals("JENISH", SchoolConstants.requiredPasswordForRole(UserRole.STUDENT))
+    assertEquals("APP BY JENISH", SchoolConstants.requiredPasswordForRole(UserRole.PARENT))
+    assertEquals("MADE BY JENISH", SchoolConstants.requiredPasswordForRole(UserRole.TEACHER))
+    assertEquals("JENISH AI ADMIN", SchoolConstants.requiredPasswordForRole(UserRole.ADMIN))
+
+    assertEquals((0..8).toList(), SchoolConstants.CLASSES)
+    assertEquals("Balvatika", SchoolConstants.classDisplayName(0))
+    assertEquals(80, SchoolConstants.DEFAULT_MAX_MARKS)
+
+    assertEquals(listOf("Gujarati", "Ganit"), SchoolConstants.subjectsForClass(0))
+    assertEquals(listOf("Gujarati", "Ganit"), SchoolConstants.subjectsForClass(1))
+    assertEquals(listOf("Gujarati", "Ganit"), SchoolConstants.subjectsForClass(2))
+    assertEquals(
+      listOf("Gujarati", "Ganit", "Paryavaran", "English"),
+      SchoolConstants.subjectsForClass(3),
+    )
+    assertEquals(
+      listOf("Gujarati", "Ganit", "Paryavaran", "English", "Hindi"),
+      SchoolConstants.subjectsForClass(4),
+    )
+    for (cls in 6..8) {
+      val subs = SchoolConstants.subjectsForClass(cls)
+      assertTrue(subs.contains("Sanskrit"))
+      assertTrue(subs.contains("Social Science"))
+      assertTrue(subs.contains("Gujarati"))
+      assertTrue(subs.contains("Ganit"))
+    }
   }
 
   @Test
-  fun seedData_coversAllClasses1To8AndAllExams() {
+  fun seedData_coversBalvatikaThroughClass8And80Marks() {
     val students = SchoolSeedData.buildStudents().mapIndexed { index, student ->
       student.copy(id = index + 1)
     }
-    assertEquals(48, students.size)
-    for (cls in 1..8) {
+    assertEquals(54, students.size)
+    for (cls in 0..8) {
       assertEquals(6, students.count { it.classLevel == cls })
     }
 
     val marks = SchoolSeedData.buildMarksForStudents(students)
-    assertEquals(48 * ExamType.entries.size * SchoolConstants.SUBJECTS.size, marks.size)
+    assertTrue(marks.all { it.maxMarks == 80 })
+    val expectedMarksCount =
+      students.sumOf { st ->
+        ExamType.entries.size * SchoolConstants.subjectsForClass(st.classLevel).size
+      }
+    assertEquals(expectedMarksCount, marks.size)
 
     val notices = SchoolSeedData.buildInitialNotices()
     assertTrue(notices.any { it.targetClass == null })
-    for (cls in 1..8) {
+    for (cls in 0..8) {
       assertTrue(notices.any { it.targetClass == cls })
     }
   }

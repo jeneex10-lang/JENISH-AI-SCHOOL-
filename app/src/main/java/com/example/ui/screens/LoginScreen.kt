@@ -228,7 +228,7 @@ private fun LoginHeroHeader(modifier: Modifier = Modifier) {
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
           ) {
             Text(
-              text = "CLASSES 1 TO 8",
+              text = "BALVATIKA & CLASSES 1 TO 8",
               style = MaterialTheme.typography.labelSmall,
               color = Color.White,
               fontWeight = FontWeight.Bold,
@@ -425,16 +425,16 @@ private fun LoginFormCard(
         modifier = Modifier.fillMaxWidth().testTag("password_input"),
       )
 
-      // Mandatory Class Selection Dropdown (Classes 1 to 8 Only)
+      // Mandatory Class Selection Dropdown (Balvatika & Classes 1 to 8)
       ExposedDropdownMenuBox(
         expanded = classMenuExpanded,
         onExpandedChange = { classMenuExpanded = !classMenuExpanded },
       ) {
         OutlinedTextField(
-          value = "Class $selectedClass",
+          value = SchoolConstants.classDisplayName(selectedClass),
           onValueChange = {},
           readOnly = true,
-          label = { Text("Select Class (Classes 1 to 8)") },
+          label = { Text("Select Class (Balvatika to Class 8)") },
           leadingIcon = { Icon(imageVector = Icons.Filled.Class, contentDescription = null) },
           trailingIcon = {
             ExposedDropdownMenuDefaults.TrailingIcon(expanded = classMenuExpanded)
@@ -451,7 +451,7 @@ private fun LoginFormCard(
         ) {
           SchoolConstants.CLASSES.forEach { classNum ->
             DropdownMenuItem(
-              text = { Text("Class $classNum") },
+              text = { Text(SchoolConstants.classDisplayName(classNum)) },
               onClick = {
                 onClassChange(classNum)
                 classMenuExpanded = false
@@ -469,7 +469,7 @@ private fun LoginFormCard(
         ) {
           Text(
             text =
-              "School Admin/Management mode allows viewing all Classes 1 to 8 together or filtering by any specific class.",
+              "School Admin/Management mode allows viewing all classes (Balvatika & Class 1 to 8) or filtering by a specific class.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier.padding(10.dp),

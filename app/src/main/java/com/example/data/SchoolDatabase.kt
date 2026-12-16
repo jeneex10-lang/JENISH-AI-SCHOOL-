@@ -6,8 +6,14 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-  entities = [StudentEntity::class, MarkEntity::class, NoticeEntity::class],
-  version = 1,
+  entities =
+    [
+      StudentEntity::class,
+      MarkEntity::class,
+      MarkHistoryEntity::class,
+      NoticeEntity::class,
+    ],
+  version = 2,
   exportSchema = false,
 )
 abstract class SchoolDatabase : RoomDatabase() {
@@ -25,6 +31,7 @@ abstract class SchoolDatabase : RoomDatabase() {
                 SchoolDatabase::class.java,
                 "baravala_school_db",
               )
+              .fallbackToDestructiveMigration(dropAllTables = true)
               .build()
           INSTANCE = instance
           instance

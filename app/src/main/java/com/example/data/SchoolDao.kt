@@ -18,16 +18,11 @@ interface SchoolDao {
   @Query("SELECT * FROM marks ORDER BY classLevel ASC, studentId ASC")
   fun observeAllMarks(): Flow<List<MarkEntity>>
 
-  @Query("SELECT * FROM marks WHERE studentId = :studentId")
-  fun observeMarksForStudent(studentId: Int): Flow<List<MarkEntity>>
+  @Query("SELECT * FROM mark_history ORDER BY createdAtMillis DESC")
+  fun observeAllMarkHistory(): Flow<List<MarkHistoryEntity>>
 
   @Query("SELECT * FROM notices ORDER BY createdAtMillis DESC")
   fun observeAllNotices(): Flow<List<NoticeEntity>>
-
-  @Query(
-    "SELECT * FROM notices WHERE targetClass IS NULL OR targetClass = :classLevel ORDER BY createdAtMillis DESC"
-  )
-  fun observeNoticesForClass(classLevel: Int): Flow<List<NoticeEntity>>
 
   @Query("SELECT COUNT(*) FROM students")
   suspend fun getStudentCount(): Int
@@ -36,7 +31,13 @@ interface SchoolDao {
   suspend fun insertStudents(students: List<StudentEntity>): List<Long>
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertStudent(student: StudentEntity): Long
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertMarks(marks: List<MarkEntity>)
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertMarkHistory(entries: List<MarkHistoryEntity>)
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertNotices(notices: List<NoticeEntity>)
@@ -49,6 +50,12 @@ interface SchoolDao {
 
   @Update
   suspend fun updateMarks(marks: List<MarkEntity>)
+
+  @Query("DELETE FROM students WHERE id = :studentId")
+  suspend fun deleteStudentById(studentId: Int)
+
+  @Query("DELETE FROM marks WHERE studentId = :studentId")
+  suspend fun deleteMarksForStudent(studentId: Int)
 
   @Query("DELETE FROM notices WHERE id = :noticeId")
   suspend fun deleteNoticeById(noticeId: Int)

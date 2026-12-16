@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -16,12 +15,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FactCheck
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,12 +39,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.MarkEntity
+import com.example.data.MarkHistoryEntity
+import com.example.data.NoticeEntity
+import com.example.data.StudentEntity
 import com.example.data.UserRole
 import com.example.data.UserSession
 import com.example.ui.SchoolViewModel
@@ -87,8 +92,10 @@ fun BaravalaSchoolApp(viewModel: SchoolViewModel) {
   val session by viewModel.session.collectAsStateWithLifecycle()
   val loginError by viewModel.loginError.collectAsStateWithLifecycle()
   val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
+  val profilePhoto by viewModel.profilePhoto.collectAsStateWithLifecycle()
   val allStudents by viewModel.allStudents.collectAsStateWithLifecycle()
   val allMarks by viewModel.allMarks.collectAsStateWithLifecycle()
+  val allMarkHistory by viewModel.allMarkHistory.collectAsStateWithLifecycle()
   val allNotices by viewModel.allNotices.collectAsStateWithLifecycle()
 
   LaunchedEffect(statusBanner) {
@@ -113,8 +120,10 @@ fun BaravalaSchoolApp(viewModel: SchoolViewModel) {
   AuthenticatedShell(
     session = activeSession,
     statusBanner = statusBanner,
+    profilePhoto = profilePhoto,
     allStudents = allStudents,
     allMarks = allMarks,
+    allMarkHistory = allMarkHistory,
     allNotices = allNotices,
     viewModel = viewModel,
   )
@@ -124,9 +133,11 @@ fun BaravalaSchoolApp(viewModel: SchoolViewModel) {
 private fun AuthenticatedShell(
   session: UserSession,
   statusBanner: String?,
-  allStudents: List<com.example.data.StudentEntity>,
-  allMarks: List<com.example.data.MarkEntity>,
-  allNotices: List<com.example.data.NoticeEntity>,
+  profilePhoto: ImageBitmap?,
+  allStudents: List<StudentEntity>,
+  allMarks: List<MarkEntity>,
+  allMarkHistory: List<MarkHistoryEntity>,
+  allNotices: List<NoticeEntity>,
   viewModel: SchoolViewModel,
 ) {
   var studentSection by rememberSaveable(session) { mutableStateOf(StudentSection.OVERVIEW) }
@@ -147,21 +158,25 @@ private fun AuthenticatedShell(
       UserRole.STUDENT ->
         listOf(
           NavDestination("Overview", Icons.Filled.School, "nav_student_overview"),
-          NavDestination("Attendance", Icons.Filled.CalendarMonth, "nav_student_attendance"),
+          NavDestination("Attend", Icons.Filled.CalendarMonth, "nav_student_attendance"),
+          NavDestination("History", Icons.Filled.History, "nav_student_history"),
           NavDestination("Notices", Icons.Filled.Campaign, "nav_student_notices"),
         )
-      UserRole.PARENT -> emptyList() // Parent portal has dedicated Results/Attendance/Notices tabs
+      UserRole.PARENT -> emptyList()
       UserRole.TEACHER ->
         listOf(
           NavDestination("Marks", Icons.Filled.EditNote, "nav_teacher_marks"),
-          NavDestination("Attendance", Icons.Filled.FactCheck, "nav_teacher_attendance"),
+          NavDestination("Attend", Icons.Filled.FactCheck, "nav_teacher_attendance"),
+          NavDestination("History", Icons.Filled.History, "nav_teacher_history"),
           NavDestination("Notices", Icons.Filled.Campaign, "nav_teacher_notices"),
         )
       UserRole.ADMIN ->
         listOf(
           NavDestination("Overview", Icons.Filled.Dashboard, "nav_admin_overview"),
-          NavDestination("Analytics", Icons.Filled.Analytics, "nav_admin_analytics"),
-          NavDestination("Notice Hub", Icons.Filled.Campaign, "nav_admin_notices"),
+          NavDestination("Marks", Icons.Filled.EditNote, "nav_admin_marks"),
+          NavDestination("Attend", Icons.Filled.FactCheck, "nav_admin_attendance"),
+          NavDestination("History", Icons.Filled.History, "nav_admin_history"),
+          NavDestination("Notices", Icons.Filled.Campaign, "nav_admin_notices"),
         )
     }
 
@@ -190,6 +205,7 @@ private fun AuthenticatedShell(
       topBar = {
         SchoolTopHeader(
           session = session,
+          profilePhoto = profilePhoto,
           onLogout = viewModel::logout,
         )
       },
@@ -207,7 +223,7 @@ private fun AuthenticatedShell(
                   selected = selectedNavIndex == idx,
                   onClick = { onNavSelect(idx) },
                   icon = { Icon(imageVector = item.icon, contentDescription = item.label) },
-                  label = { Text(item.label) },
+                  label = { Text(item.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                   modifier = Modifier.testTag(item.tag),
                 )
               }
@@ -241,7 +257,9 @@ private fun AuthenticatedShell(
                 session = session,
                 student = activeStudent,
                 classStudents = classStudents,
+                allStudents = allStudents,
                 marks = allMarks,
+                allMarkHistory = allMarkHistory,
                 notices = allNotices,
                 selectedSection = studentSection,
                 onSelectSection = { studentSection = it },
@@ -252,34 +270,62 @@ private fun AuthenticatedShell(
               ParentPortalScreen(
                 session = session,
                 student = activeStudent,
-                classStudents = classStudents,
+                allStudents = allStudents,
                 marks = allMarks,
+                allMarkHistory = allMarkHistory,
                 notices = allNotices,
                 selectedStudentId = activeStudent?.id,
                 onSelectStudentId = { selectedStudentId = it },
+                onAddOrLinkChild = { childName, chosenClass, parentName ->
+                  val existing =
+                    allStudents.firstOrNull {
+                      it.classLevel == chosenClass &&
+                        it.name.equals(childName.trim(), ignoreCase = true)
+                    }
+                  if (existing != null) {
+                    selectedStudentId = existing.id
+                  } else {
+                    viewModel.addStudent(childName, chosenClass, parentName) { created ->
+                      selectedStudentId = created.id
+                    }
+                  }
+                },
               )
             UserRole.TEACHER ->
               TeacherPortalScreen(
                 session = session,
+                profilePhoto = profilePhoto,
                 allStudents = allStudents,
                 allMarks = allMarks,
+                allMarkHistory = allMarkHistory,
                 allNotices = allNotices,
                 selectedSection = teacherSection,
                 onSelectSection = { teacherSection = it },
+                onUpdateProfilePhoto = viewModel::updateProfilePhoto,
+                onRemoveProfilePhoto = viewModel::removeProfilePhoto,
+                onAddStudent = { name, cls, parent -> viewModel.addStudent(name, cls, parent) },
+                onDeleteStudent = viewModel::deleteStudent,
                 onSaveMarks = viewModel::saveClassMarks,
                 onSaveAttendance = viewModel::saveClassAttendance,
-                onPublishClassNotice = { title, msg, targetCls, cat ->
-                  viewModel.publishNotice(title, msg, targetCls, cat)
-                },
+                onPublishNotice = viewModel::publishNotice,
                 onDeleteNotice = viewModel::deleteNotice,
               )
             UserRole.ADMIN ->
               AdminPortalScreen(
+                session = session,
+                profilePhoto = profilePhoto,
                 allStudents = allStudents,
                 allMarks = allMarks,
+                allMarkHistory = allMarkHistory,
                 allNotices = allNotices,
                 selectedSection = adminSection,
                 onSelectSection = { adminSection = it },
+                onUpdateProfilePhoto = viewModel::updateProfilePhoto,
+                onRemoveProfilePhoto = viewModel::removeProfilePhoto,
+                onAddStudent = { name, cls, parent -> viewModel.addStudent(name, cls, parent) },
+                onDeleteStudent = viewModel::deleteStudent,
+                onSaveMarks = viewModel::saveClassMarks,
+                onSaveAttendance = viewModel::saveClassAttendance,
                 onPublishSchoolNotice = viewModel::publishNotice,
                 onDeleteNotice = viewModel::deleteNotice,
               )

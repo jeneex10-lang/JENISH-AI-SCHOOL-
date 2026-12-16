@@ -1,5 +1,9 @@
 package com.example.data
 
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
 enum class UserRole(val displayName: String, val shortLabel: String) {
   STUDENT("Student", "Student"),
   PARENT("Parent", "Parent"),
@@ -11,11 +15,11 @@ enum class ExamType(
   val id: String,
   val label: String,
   val shortLabel: String,
-  val defaultMaxMarks: Int,
+  val defaultMaxMarks: Int = 80,
 ) {
-  UNIT_TEST_1("UNIT_TEST_1", "Unit Test 1", "UT 1", 50),
-  UNIT_TEST_2("UNIT_TEST_2", "Unit Test 2", "UT 2", 50),
-  HALF_YEARLY("HALF_YEARLY", "Half-Yearly", "Half-Yr", 100);
+  UNIT_TEST_1("UNIT_TEST_1", "Unit Test 1", "UT 1", 80),
+  UNIT_TEST_2("UNIT_TEST_2", "Unit Test 2", "UT 2", 80),
+  HALF_YEARLY("HALF_YEARLY", "Half-Yearly", "Half-Yr", 80);
 
   companion object {
     fun fromId(id: String): ExamType = entries.firstOrNull { it.id == id } ?: UNIT_TEST_1
@@ -30,8 +34,24 @@ object SchoolConstants {
   const val PARENT_PASSWORD = "APP BY JENISH"
   const val TEACHER_PASSWORD = "MADE BY JENISH"
   const val ADMIN_PASSWORD = "JENISH AI ADMIN"
-  val CLASSES = (1..8).toList()
-  val SUBJECTS = listOf("Maths", "Science", "English", "Gujarati", "Hindi", "Social Studies")
+  const val DEFAULT_MAX_MARKS = 80
+
+  // 0 = Balvatika, 1..8 = Class 1..8
+  val CLASSES = (0..8).toList()
+
+  fun classDisplayName(classLevel: Int): String =
+    if (classLevel == 0) "Balvatika" else "Class $classLevel"
+
+  fun classShortLabel(classLevel: Int): String =
+    if (classLevel == 0) "BV" else "C$classLevel"
+
+  fun subjectsForClass(classLevel: Int): List<String> =
+    when (classLevel) {
+      0, 1, 2 -> listOf("Gujarati", "Ganit")
+      3 -> listOf("Gujarati", "Ganit", "Paryavaran", "English")
+      4, 5 -> listOf("Gujarati", "Ganit", "Paryavaran", "English", "Hindi")
+      else -> listOf("Gujarati", "Ganit", "Science", "Social Science", "English", "Hindi", "Sanskrit")
+    }
 
   fun requiredPasswordForRole(role: UserRole): String =
     when (role) {
@@ -45,7 +65,7 @@ object SchoolConstants {
 data class UserSession(
   val username: String,
   val role: UserRole,
-  val selectedClass: Int, // 1..8
+  val selectedClass: Int, // 0 (Balvatika) or 1..8
 )
 
 object AcademicUtils {
@@ -59,6 +79,15 @@ object AcademicUtils {
       pct >= 35f -> "D"
       else -> "E"
     }
+
+  fun todayDateFormatted(): String =
+    SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+
+  fun todayDateWithDay(): String =
+    SimpleDateFormat("dd MMM yyyy (EEEE)", Locale.getDefault()).format(Date())
+
+  fun formatTimeStamp(millis: Long): String =
+    SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(millis))
 
   fun parseAttendanceHistory(csv: String): List<Boolean> =
     csv.split(",").mapNotNull { token ->

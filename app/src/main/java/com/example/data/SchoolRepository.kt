@@ -9,16 +9,8 @@ class SchoolRepository(private val schoolDao: SchoolDao) {
 
   val allStudents: Flow<List<StudentEntity>> = schoolDao.observeAllStudents()
   val allMarks: Flow<List<MarkEntity>> = schoolDao.observeAllMarks()
+  val allMarkHistory: Flow<List<MarkHistoryEntity>> = schoolDao.observeAllMarkHistory()
   val allNotices: Flow<List<NoticeEntity>> = schoolDao.observeAllNotices()
-
-  fun observeStudentsByClass(classLevel: Int): Flow<List<StudentEntity>> =
-    schoolDao.observeStudentsByClass(classLevel)
-
-  fun observeMarksForStudent(studentId: Int): Flow<List<MarkEntity>> =
-    schoolDao.observeMarksForStudent(studentId)
-
-  fun observeNoticesForClass(classLevel: Int): Flow<List<NoticeEntity>> =
-    schoolDao.observeNoticesForClass(classLevel)
 
   suspend fun ensureSeeded() {
     seedMutex.withLock {
@@ -31,15 +23,92 @@ class SchoolRepository(private val schoolDao: SchoolDao) {
           }
         val seedMarks = SchoolSeedData.buildMarksForStudents(studentsWithIds)
         schoolDao.insertMarks(seedMarks)
+        schoolDao.insertMarkHistory(SchoolSeedData.buildInitialMarkHistory(studentsWithIds, seedMarks))
         schoolDao.insertNotices(SchoolSeedData.buildInitialNotices())
       }
     }
   }
 
-  suspend fun saveMarks(marksToUpdate: List<MarkEntity>) {
-    if (marksToUpdate.isNotEmpty()) {
-      schoolDao.updateMarks(marksToUpdate)
+  suspend fun addStudent(
+    name: String,
+    classLevel: Int,
+    parentName: String,
+    existingClassStudents: List<StudentEntity>,
+  ): StudentEntity {
+    val nextRoll = (existingClassStudents.maxOfOrNull { it.rollNo } ?: 0) + 1
+    val defaultHistory = List(26) { "P" }.joinToString(",")
+    val today = AcademicUtils.todayDateFormatted()
+    val newStudent =
+      StudentEntity(
+        name = name.trim(),
+        rollNo = nextRoll,
+        classLevel = classLevel,
+        parentName = parentName.trim().ifBlank { "Parent of ${name.trim()}" },
+        isPresentToday = true,
+        attendanceHistoryCsv = defaultHistory,
+        lastAttendanceDate = today,
+      )
+    val newId = schoolDao.insertStudent(newStudent).toInt()
+    val savedStudent = newStudent.copy(id = newId)
+
+    val now = System.currentTimeMillis()
+    val subjects = SchoolConstants.subjectsForClass(classLevel)
+    val initialMarks = mutableListOf<MarkEntity>()
+    for (exam in ExamType.entries) {
+      for (subject in subjects) {
+        initialMarks.add(
+          MarkEntity(
+            studentId = newId,
+            classLevel = classLevel,
+            examType = exam.id,
+            subject = subject,
+            marksObtained = 60,
+            maxMarks = SchoolConstants.DEFAULT_MAX_MARKS,
+            updatedAtMillis = now,
+          )
+        )
+      }
     }
+    schoolDao.insertMarks(initialMarks)
+    return savedStudent
+  }
+
+  suspend fun deleteStudent(studentId: Int) {
+    schoolDao.deleteMarksForStudent(studentId)
+    schoolDao.deleteStudentById(studentId)
+  }
+
+  suspend fun saveMarks(
+    marksToUpdate: List<MarkEntity>,
+    students: List<StudentEntity>,
+    updatedBy: String,
+  ) {
+    if (marksToUpdate.isEmpty()) return
+    val now = System.currentTimeMillis()
+    val dateLabel = AcademicUtils.formatTimeStamp(now)
+    val studentMap = students.associateBy { it.id }
+
+    val stampedMarks = marksToUpdate.map { it.copy(updatedAtMillis = now) }
+    schoolDao.updateMarks(stampedMarks)
+
+    val historyEntries =
+      stampedMarks.map { mark ->
+        val st = studentMap[mark.studentId]
+        MarkHistoryEntity(
+          studentId = mark.studentId,
+          studentName = st?.name ?: "Student",
+          rollNo = st?.rollNo ?: 1,
+          classLevel = mark.classLevel,
+          examType = mark.examType,
+          subject = mark.subject,
+          marksObtained = mark.marksObtained,
+          maxMarks = mark.maxMarks,
+          updatedBy = updatedBy,
+          dateLabel = dateLabel,
+          createdAtMillis = now,
+        )
+      }
+    schoolDao.insertMarkHistory(historyEntries)
   }
 
   suspend fun saveAttendance(studentsToUpdate: List<StudentEntity>) {
@@ -65,7 +134,7 @@ class SchoolRepository(private val schoolDao: SchoolDao) {
         authorRole = authorRole,
         category = category,
         createdAtMillis = System.currentTimeMillis(),
-        dateLabel = "Just now",
+        dateLabel = "Just now (${AcademicUtils.todayDateFormatted()})",
       )
     schoolDao.insertNotice(notice)
   }
