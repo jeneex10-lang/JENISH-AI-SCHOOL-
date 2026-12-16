@@ -310,7 +310,7 @@ private fun LoginFormCard(
           color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-          text = "Choose your role, class (1–8), and enter your school credentials.",
+          text = "Choose your role, class (Balvatika to Class 8), and enter your school credentials.",
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

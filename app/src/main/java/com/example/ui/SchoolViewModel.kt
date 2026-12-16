@@ -89,7 +89,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
       _loginError.value = "Please enter your username to continue."
       return
     }
-    if (password != SchoolConstants.requiredPasswordForRole(role)) {
+    if (!SchoolConstants.isValidPasswordForRole(role, password)) {
       _loginError.value = "Invalid password! Please enter the correct password."
       return
     }
@@ -102,8 +102,12 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     _session.value = newSession
     viewModelScope.launch {
       _profilePhoto.value =
-        withContext(Dispatchers.IO) {
-          ProfilePhotoStore.loadPhoto(getApplication(), role, trimmedName)
+        if (role == UserRole.TEACHER) {
+          withContext(Dispatchers.IO) {
+            ProfilePhotoStore.loadPhoto(getApplication(), role, trimmedName)
+          }
+        } else {
+          null
         }
     }
   }
@@ -117,6 +121,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
 
   fun updateProfilePhoto(uri: Uri) {
     val active = _session.value ?: return
+    if (active.role != UserRole.TEACHER) return
     viewModelScope.launch {
       val bitmap =
         withContext(Dispatchers.IO) {
@@ -133,6 +138,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
 
   fun removeProfilePhoto() {
     val active = _session.value ?: return
+    if (active.role != UserRole.TEACHER) return
     viewModelScope.launch {
       withContext(Dispatchers.IO) {
         ProfilePhotoStore.clearPhoto(getApplication(), active.role, active.username)

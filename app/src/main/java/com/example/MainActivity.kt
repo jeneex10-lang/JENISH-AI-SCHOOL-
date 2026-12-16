@@ -205,7 +205,7 @@ private fun AuthenticatedShell(
       topBar = {
         SchoolTopHeader(
           session = session,
-          profilePhoto = profilePhoto,
+          profilePhoto = if (session.role == UserRole.TEACHER) profilePhoto else null,
           onLogout = viewModel::logout,
         )
       },
@@ -313,15 +313,12 @@ private fun AuthenticatedShell(
             UserRole.ADMIN ->
               AdminPortalScreen(
                 session = session,
-                profilePhoto = profilePhoto,
                 allStudents = allStudents,
                 allMarks = allMarks,
                 allMarkHistory = allMarkHistory,
                 allNotices = allNotices,
                 selectedSection = adminSection,
                 onSelectSection = { adminSection = it },
-                onUpdateProfilePhoto = viewModel::updateProfilePhoto,
-                onRemoveProfilePhoto = viewModel::removeProfilePhoto,
                 onAddStudent = { name, cls, parent -> viewModel.addStudent(name, cls, parent) },
                 onDeleteStudent = viewModel::deleteStudent,
                 onSaveMarks = viewModel::saveClassMarks,

@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +26,7 @@ import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PersonAdd
@@ -37,6 +37,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -45,12 +46,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -62,9 +63,9 @@ import com.example.data.NoticeEntity
 import com.example.data.SchoolConstants
 import com.example.data.StudentEntity
 import com.example.data.UserSession
-import com.example.ui.components.AccountPhotoCard
 import com.example.ui.components.AddStudentDialog
 import com.example.ui.components.ClassBarChart
+import com.example.ui.components.DeleteStudentConfirmDialog
 import com.example.ui.components.MarkHistoryView
 import com.example.ui.components.NoticeCard
 import com.example.ui.components.PerformanceLineChart
@@ -83,15 +84,12 @@ enum class AdminSection {
 @Composable
 fun AdminPortalScreen(
   session: UserSession,
-  profilePhoto: ImageBitmap?,
   allStudents: List<StudentEntity>,
   allMarks: List<MarkEntity>,
   allMarkHistory: List<MarkHistoryEntity>,
   allNotices: List<NoticeEntity>,
   selectedSection: AdminSection,
   onSelectSection: (AdminSection) -> Unit,
-  onUpdateProfilePhoto: (Uri) -> Unit,
-  onRemoveProfilePhoto: () -> Unit,
   onAddStudent: (name: String, classLevel: Int, parentName: String) -> Unit,
   onDeleteStudent: (StudentEntity) -> Unit,
   onSaveMarks: (classLevel: Int, examType: ExamType, maxMarks: Int, editedMarks: Map<Pair<Int, String>, Int>) -> Unit,
@@ -110,14 +108,11 @@ fun AdminPortalScreen(
     when (selectedSection) {
       AdminSection.DASHBOARD ->
         AdminDashboardOverview(
-          username = session.username,
-          profilePhoto = profilePhoto,
           allStudents = allStudents,
           allMarks = allMarks,
           allNotices = allNotices,
-          onUpdateProfilePhoto = onUpdateProfilePhoto,
-          onRemoveProfilePhoto = onRemoveProfilePhoto,
           onAddStudent = onAddStudent,
+          onDeleteStudent = onDeleteStudent,
           onPublishSchoolNotice = onPublishSchoolNotice,
           onDeleteNotice = onDeleteNotice,
         )
@@ -127,14 +122,12 @@ fun AdminPortalScreen(
           onClassChange = { activeClass = it },
           username = session.username,
           roleLabel = "Admin",
-          profilePhoto = profilePhoto,
-          onUpdateProfilePhoto = onUpdateProfilePhoto,
-          onRemoveProfilePhoto = onRemoveProfilePhoto,
           allStudents = allStudents,
           allMarks = allMarks,
           onAddStudent = onAddStudent,
           onDeleteStudent = onDeleteStudent,
           onSaveMarks = onSaveMarks,
+          showPhotoCard = false,
         )
       AdminSection.ATTENDANCE ->
         TeacherAttendanceMarker(
@@ -142,6 +135,7 @@ fun AdminPortalScreen(
           onClassChange = { activeClass = it },
           allStudents = allStudents,
           onAddStudent = onAddStudent,
+          onDeleteStudent = onDeleteStudent,
           onSaveAttendance = onSaveAttendance,
         )
       AdminSection.MARK_HISTORY ->
@@ -172,19 +166,17 @@ fun AdminPortalScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AdminDashboardOverview(
-  username: String,
-  profilePhoto: ImageBitmap?,
   allStudents: List<StudentEntity>,
   allMarks: List<MarkEntity>,
   allNotices: List<NoticeEntity>,
-  onUpdateProfilePhoto: (Uri) -> Unit,
-  onRemoveProfilePhoto: () -> Unit,
   onAddStudent: (name: String, classLevel: Int, parentName: String) -> Unit,
+  onDeleteStudent: (StudentEntity) -> Unit,
   onPublishSchoolNotice: (title: String, message: String, targetClass: Int?, category: String) -> Unit,
   onDeleteNotice: (Int) -> Unit,
 ) {
   var filterClass by rememberSaveable { mutableStateOf<Int?>(null) }
   var showAddStudentDialog by rememberSaveable { mutableStateOf(false) }
+  var pendingDeleteStudent by remember { mutableStateOf<StudentEntity?>(null) }
 
   val scopedStudents =
     if (filterClass == null) allStudents else allStudents.filter { it.classLevel == filterClass }
@@ -263,20 +255,19 @@ private fun AdminDashboardOverview(
     )
   }
 
+  pendingDeleteStudent?.let { target ->
+    DeleteStudentConfirmDialog(
+      student = target,
+      onDismiss = { pendingDeleteStudent = null },
+      onConfirmDelete = onDeleteStudent,
+    )
+  }
+
   LazyColumn(
     modifier = Modifier.fillMaxSize().widthIn(max = 960.dp),
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    item {
-      AccountPhotoCard(
-        username = username,
-        roleLabel = "Admin",
-        profilePhoto = profilePhoto,
-        onPhotoPicked = onUpdateProfilePhoto,
-        onPhotoRemoved = onRemoveProfilePhoto,
-      )
-    }
 
     item {
       Card(
@@ -488,6 +479,66 @@ private fun AdminDashboardOverview(
       }
     }
 
+    item {
+      SectionTitleRow(
+        title = "Manage Students",
+        count = scopedStudents.size,
+        icon = Icons.Filled.Groups,
+      )
+    }
+
+    if (scopedStudents.isEmpty()) {
+      item {
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+          Text(
+            text = "No students found in this filter.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(16.dp),
+          )
+        }
+      }
+    } else {
+      items(scopedStudents, key = { "student_${it.id}" }) { student ->
+        Card(
+          shape = RoundedCornerShape(14.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "${student.rollNo.toString().padStart(2, '0')}. ${student.name}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+              )
+              Text(
+                text = "${SchoolConstants.classDisplayName(student.classLevel)} • Parent: ${student.parentName.ifBlank { "—" }}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            IconButton(
+              onClick = { pendingDeleteStudent = student },
+              modifier = Modifier.testTag("admin_delete_student_${student.id}"),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.DeleteOutline,
+                contentDescription = "Delete ${student.name}",
+                tint = StatusColors.Danger,
+              )
+            }
+          }
+        }
+      }
+    }
+
     item { CentralNoticeHubCard(onPublish = onPublishSchoolNotice) }
 
     item {
@@ -498,7 +549,7 @@ private fun AdminDashboardOverview(
       )
     }
 
-    items(scopedNotices, key = { it.id }) { notice ->
+    items(scopedNotices, key = { "notice_${it.id}" }) { notice ->
       NoticeCard(
         notice = notice,
         canDelete = true,

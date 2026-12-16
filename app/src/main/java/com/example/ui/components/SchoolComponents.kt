@@ -187,7 +187,7 @@ fun SchoolTopHeader(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           modifier = Modifier.weight(1f),
         ) {
-          if (profilePhoto != null) {
+          if (profilePhoto != null && session.role == com.example.data.UserRole.TEACHER) {
             Image(
               bitmap = profilePhoto,
               contentDescription = "${session.username} photo",
@@ -429,6 +429,51 @@ fun AddStudentDialog(
     },
     dismissButton = {
       TextButton(onClick = onDismiss) { Text("Cancel") }
+    },
+  )
+}
+
+@Composable
+fun DeleteStudentConfirmDialog(
+  student: StudentEntity,
+  onDismiss: () -> Unit,
+  onConfirmDelete: (StudentEntity) -> Unit,
+) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    icon = {
+      Icon(
+        imageVector = Icons.Filled.DeleteOutline,
+        contentDescription = null,
+        tint = StatusColors.Danger,
+      )
+    },
+    title = { Text("Delete Student?", fontWeight = FontWeight.Bold) },
+    text = {
+      Text(
+        text =
+          "Remove ${student.name} (${SchoolConstants.classDisplayName(student.classLevel)}, Roll ${student.rollNo}) and all their saved marks? This cannot be undone.",
+        style = MaterialTheme.typography.bodyMedium,
+      )
+    },
+    confirmButton = {
+      Button(
+        onClick = {
+          onConfirmDelete(student)
+          onDismiss()
+        },
+        modifier = Modifier.testTag("dialog_confirm_delete_student"),
+      ) {
+        Text("Delete")
+      }
+    },
+    dismissButton = {
+      TextButton(
+        onClick = onDismiss,
+        modifier = Modifier.testTag("dialog_cancel_delete_student"),
+      ) {
+        Text("Cancel")
+      }
     },
   )
 }

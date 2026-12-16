@@ -74,6 +74,7 @@ import com.example.data.StudentEntity
 import com.example.data.UserSession
 import com.example.ui.components.AccountPhotoCard
 import com.example.ui.components.AddStudentDialog
+import com.example.ui.components.DeleteStudentConfirmDialog
 import com.example.ui.components.MarkHistoryView
 import com.example.ui.components.NoticeCard
 import com.example.ui.theme.StatusColors
@@ -135,6 +136,7 @@ fun TeacherPortalScreen(
           onClassChange = { activeClass = it },
           allStudents = allStudents,
           onAddStudent = onAddStudent,
+          onDeleteStudent = onDeleteStudent,
           onSaveAttendance = onSaveAttendance,
         )
       TeacherSection.MARK_HISTORY ->
@@ -226,20 +228,22 @@ fun TeacherMarksEditor(
   onClassChange: (Int) -> Unit,
   username: String,
   roleLabel: String,
-  profilePhoto: ImageBitmap?,
-  onUpdateProfilePhoto: (Uri) -> Unit,
-  onRemoveProfilePhoto: () -> Unit,
   allStudents: List<StudentEntity>,
   allMarks: List<MarkEntity>,
   onAddStudent: (name: String, classLevel: Int, parentName: String) -> Unit,
   onDeleteStudent: (StudentEntity) -> Unit,
   onSaveMarks: (Int, ExamType, Int, Map<Pair<Int, String>, Int>) -> Unit,
+  profilePhoto: ImageBitmap? = null,
+  onUpdateProfilePhoto: (Uri) -> Unit = {},
+  onRemoveProfilePhoto: () -> Unit = {},
+  showPhotoCard: Boolean = true,
 ) {
   var selectedExam by rememberSaveable { mutableStateOf(ExamType.HALF_YEARLY) }
   val classSubjects = SchoolConstants.subjectsForClass(activeClass)
   var selectedSubject by rememberSaveable(activeClass) { mutableStateOf(classSubjects.first()) }
   var maxMarks by rememberSaveable { mutableIntStateOf(SchoolConstants.DEFAULT_MAX_MARKS) }
   var showAddStudentDialog by rememberSaveable { mutableStateOf(false) }
+  var pendingDeleteStudent by remember { mutableStateOf<StudentEntity?>(null) }
 
   if (selectedSubject !in classSubjects) {
     selectedSubject = classSubjects.first()
@@ -286,19 +290,29 @@ fun TeacherMarksEditor(
     )
   }
 
+  pendingDeleteStudent?.let { target ->
+    DeleteStudentConfirmDialog(
+      student = target,
+      onDismiss = { pendingDeleteStudent = null },
+      onConfirmDelete = onDeleteStudent,
+    )
+  }
+
   LazyColumn(
     modifier = Modifier.fillMaxSize().widthIn(max = 860.dp),
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    item {
-      AccountPhotoCard(
-        username = username,
-        roleLabel = roleLabel,
-        profilePhoto = profilePhoto,
-        onPhotoPicked = onUpdateProfilePhoto,
-        onPhotoRemoved = onRemoveProfilePhoto,
-      )
+    if (showPhotoCard) {
+      item {
+        AccountPhotoCard(
+          username = username,
+          roleLabel = roleLabel,
+          profilePhoto = profilePhoto,
+          onPhotoPicked = onUpdateProfilePhoto,
+          onPhotoRemoved = onRemoveProfilePhoto,
+        )
+      }
     }
 
     item {
@@ -460,12 +474,12 @@ fun TeacherMarksEditor(
           }
 
           IconButton(
-            onClick = { onDeleteStudent(student) },
+            onClick = { pendingDeleteStudent = student },
             modifier = Modifier.testTag("delete_student_${student.rollNo}"),
           ) {
             Icon(
               imageVector = Icons.Filled.DeleteOutline,
-              contentDescription = "Remove ${student.name}",
+              contentDescription = "Delete ${student.name}",
               tint = StatusColors.Danger,
             )
           }
@@ -497,11 +511,13 @@ fun TeacherAttendanceMarker(
   onClassChange: (Int) -> Unit,
   allStudents: List<StudentEntity>,
   onAddStudent: (name: String, classLevel: Int, parentName: String) -> Unit,
+  onDeleteStudent: (StudentEntity) -> Unit,
   onSaveAttendance: (Int, Map<Int, Boolean>) -> Unit,
 ) {
   val classStudents = allStudents.filter { it.classLevel == activeClass }
   val draftAttendance = remember { mutableStateMapOf<Int, Boolean>() }
   var showAddStudentDialog by rememberSaveable { mutableStateOf(false) }
+  var pendingDeleteStudent by remember { mutableStateOf<StudentEntity?>(null) }
   val todayAutomaticDate = remember { AcademicUtils.todayDateWithDay() }
 
   LaunchedEffect(activeClass, classStudents) {
@@ -521,6 +537,14 @@ fun TeacherAttendanceMarker(
         onAddStudent(name, cls, parent)
         onClassChange(cls)
       },
+    )
+  }
+
+  pendingDeleteStudent?.let { target ->
+    DeleteStudentConfirmDialog(
+      student = target,
+      onDismiss = { pendingDeleteStudent = null },
+      onConfirmDelete = onDeleteStudent,
     )
   }
 
@@ -637,16 +661,28 @@ fun TeacherAttendanceMarker(
               color = if (isPresent) StatusColors.Success else StatusColors.Danger,
             )
           }
-          Switch(
-            checked = isPresent,
-            onCheckedChange = { draftAttendance[student.id] = it },
-            colors =
-              SwitchDefaults.colors(
-                checkedThumbColor = StatusColors.Success,
-                checkedTrackColor = StatusColors.SuccessBg,
-              ),
-            modifier = Modifier.testTag("attendance_switch_${student.rollNo}"),
-          )
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(
+              checked = isPresent,
+              onCheckedChange = { draftAttendance[student.id] = it },
+              colors =
+                SwitchDefaults.colors(
+                  checkedThumbColor = StatusColors.Success,
+                  checkedTrackColor = StatusColors.SuccessBg,
+                ),
+              modifier = Modifier.testTag("attendance_switch_${student.rollNo}"),
+            )
+            IconButton(
+              onClick = { pendingDeleteStudent = student },
+              modifier = Modifier.testTag("attendance_delete_student_${student.rollNo}"),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.DeleteOutline,
+                contentDescription = "Delete ${student.name}",
+                tint = StatusColors.Danger,
+              )
+            }
+          }
         }
       }
     }
