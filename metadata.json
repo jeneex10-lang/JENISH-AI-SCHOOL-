@@ -1,0 +1,6 @@
+{
+  "name": "Baravala AI School",
+  "description": "Smart School Management App for BARAVALA BAVAL PRI SCHOOL (Classes 1 to 8)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

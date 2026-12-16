@@ -1,0 +1,643 @@
+package com.example.ui.components
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.NoticeEntity
+import com.example.data.SchoolConstants
+import com.example.data.UserSession
+import com.example.ui.theme.StatusColors
+
+@Composable
+fun CreditBadge(modifier: Modifier = Modifier) {
+  Surface(
+    modifier = modifier,
+    shape = RoundedCornerShape(50),
+    color = MaterialTheme.colorScheme.tertiaryContainer,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Filled.AutoAwesome,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.tertiary,
+        modifier = Modifier.size(13.dp),
+      )
+      Text(
+        text = SchoolConstants.CREDIT_BADGE,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onTertiaryContainer,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+      )
+    }
+  }
+}
+
+@Composable
+fun SchoolTopHeader(
+  session: UserSession,
+  onLogout: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    modifier = modifier.fillMaxWidth(),
+    color = MaterialTheme.colorScheme.surface,
+    tonalElevation = 2.dp,
+    shadowElevation = 2.dp,
+  ) {
+    Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Image(
+          painter = painterResource(id = R.drawable.ic_school_emblem),
+          contentDescription = SchoolConstants.APP_TITLE,
+          modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)),
+          contentScale = ContentScale.Crop,
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = SchoolConstants.APP_TITLE,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = SchoolConstants.SCHOOL_NAME,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        CreditBadge()
+        IconButton(
+          onClick = onLogout,
+          modifier = Modifier.testTag("logout_button"),
+        ) {
+          Icon(
+            imageVector = Icons.AutoMirrored.Filled.Logout,
+            contentDescription = "Sign Out",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+      HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = "Hi, ${session.username}",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.primary,
+          ) {
+            Text(
+              text = session.role.shortLabel,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onPrimary,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+          }
+          Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+          ) {
+            Text(
+              text = "Class ${session.selectedClass}",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.primary,
+              fontWeight = FontWeight.Bold,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun SchoolFooterBar(modifier: Modifier = Modifier) {
+  Surface(
+    modifier = modifier.fillMaxWidth(),
+    color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Text(
+        text = "${SchoolConstants.APP_TITLE} • ${SchoolConstants.SCHOOL_NAME}",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f),
+      )
+      Spacer(modifier = Modifier.width(8.dp))
+      CreditBadge()
+    }
+  }
+}
+
+@Composable
+fun CircularAttendanceGauge(
+  percentage: Int,
+  modifier: Modifier = Modifier,
+  size: Dp = 112.dp,
+  strokeWidth: Dp = 11.dp,
+) {
+  val animatedPct by
+    animateFloatAsState(
+      targetValue = percentage.coerceIn(0, 100) / 100f,
+      animationSpec = tween(durationMillis = 700),
+      label = "attendance_gauge",
+    )
+  val trackColor = MaterialTheme.colorScheme.surfaceVariant
+  val progressColor =
+    when {
+      percentage >= 85 -> StatusColors.Success
+      percentage >= 70 -> StatusColors.Warning
+      else -> StatusColors.Danger
+    }
+
+  Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val strokePx = strokeWidth.toPx()
+      drawArc(
+        color = trackColor,
+        startAngle = 0f,
+        sweepAngle = 360f,
+        useCenter = false,
+        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+      )
+      drawArc(
+        color = progressColor,
+        startAngle = -90f,
+        sweepAngle = animatedPct * 360f,
+        useCenter = false,
+        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+      )
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(
+        text = "$percentage%",
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      Text(
+        text = "Present",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
+@Composable
+fun PerformanceLineChart(
+  points: List<Pair<String, Float>>,
+  lineColor: Color,
+  modifier: Modifier = Modifier,
+  minY: Float = 40f,
+  maxY: Float = 100f,
+) {
+  if (points.isEmpty()) return
+  val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+  val surfaceColor = MaterialTheme.colorScheme.surface
+
+  Column(modifier = modifier.fillMaxWidth()) {
+    Box(modifier = Modifier.fillMaxWidth().height(160.dp).padding(horizontal = 8.dp, vertical = 8.dp)) {
+      Canvas(modifier = Modifier.fillMaxSize()) {
+        val leftPad = 14.dp.toPx()
+        val rightPad = 14.dp.toPx()
+        val topPad = 14.dp.toPx()
+        val bottomPad = 10.dp.toPx()
+        val usableW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
+        val usableH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+
+        // Horizontal dashed-like subtle guides
+        for (step in 0..3) {
+          val y = topPad + (usableH * step / 3f)
+          drawLine(
+            color = gridColor,
+            start = Offset(leftPad, y),
+            end = Offset(size.width - rightPad, y),
+            strokeWidth = 1.dp.toPx(),
+          )
+        }
+
+        val coords =
+          points.mapIndexed { idx, (_, value) ->
+            val x =
+              if (points.size == 1) leftPad + usableW / 2f
+              else leftPad + (idx.toFloat() / (points.size - 1)) * usableW
+            val norm = ((value - minY) / (maxY - minY)).coerceIn(0f, 1f)
+            val y = topPad + (1f - norm) * usableH
+            Offset(x, y)
+          }
+
+        val areaPath =
+          Path().apply {
+            moveTo(coords.first().x, topPad + usableH)
+            coords.forEach { pt -> lineTo(pt.x, pt.y) }
+            lineTo(coords.last().x, topPad + usableH)
+            close()
+          }
+        drawPath(
+          path = areaPath,
+          brush =
+            Brush.verticalGradient(
+              colors = listOf(lineColor.copy(alpha = 0.28f), lineColor.copy(alpha = 0.02f))
+            ),
+        )
+
+        val linePath =
+          Path().apply {
+            coords.forEachIndexed { idx, pt ->
+              if (idx == 0) moveTo(pt.x, pt.y) else lineTo(pt.x, pt.y)
+            }
+          }
+        drawPath(
+          path = linePath,
+          color = lineColor,
+          style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+        )
+
+        coords.forEach { pt ->
+          drawCircle(color = lineColor, radius = 6.dp.toPx(), center = pt)
+          drawCircle(color = surfaceColor, radius = 3.dp.toPx(), center = pt)
+        }
+      }
+    }
+
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      points.forEach { (label, value) ->
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          Text(
+            text = "${value.toInt()}%",
+            style = MaterialTheme.typography.labelMedium,
+            color = lineColor,
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun ClassBarChart(
+  items: List<Pair<String, Float>>,
+  highlightedIndex: Int?,
+  barColor: Color,
+  highlightColor: Color,
+  modifier: Modifier = Modifier,
+) {
+  if (items.isEmpty()) return
+  val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+
+  Column(modifier = modifier.fillMaxWidth()) {
+    Row(
+      modifier = Modifier.fillMaxWidth().height(160.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.Bottom,
+    ) {
+      items.forEachIndexed { index, (label, pct) ->
+        val isHighlighted = highlightedIndex == index
+        val activeColor = if (isHighlighted) highlightColor else barColor
+        Column(
+          modifier = Modifier.weight(1f),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.Bottom,
+        ) {
+          Text(
+            text = "${pct.toInt()}%",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isHighlighted) highlightColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Bold,
+          )
+          Spacer(modifier = Modifier.height(4.dp))
+          Canvas(modifier = Modifier.fillMaxWidth().height(115.dp)) {
+            val barWidth = (size.width * 0.62f).coerceAtMost(28.dp.toPx())
+            val left = (size.width - barWidth) / 2f
+            drawRoundRect(
+              color = trackColor,
+              topLeft = Offset(left, 0f),
+              size = Size(barWidth, size.height),
+              cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+            )
+            val fillH = (pct.coerceIn(0f, 100f) / 100f) * size.height
+            drawRoundRect(
+              color = activeColor,
+              topLeft = Offset(left, size.height - fillH),
+              size = Size(barWidth, fillH),
+              cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+            )
+          }
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
+            color = if (isHighlighted) highlightColor else MaterialTheme.colorScheme.onSurface,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun StudentProgressDonutChart(
+  improvingCount: Int,
+  steadyCount: Int,
+  needsAttentionCount: Int,
+  modifier: Modifier = Modifier,
+) {
+  val total = (improvingCount + steadyCount + needsAttentionCount).coerceAtLeast(1)
+  val slices =
+    listOf(
+      Triple("Improving", improvingCount, StatusColors.Success),
+      Triple("Steady", steadyCount, MaterialTheme.colorScheme.primary),
+      Triple("Needs Attention", needsAttentionCount, StatusColors.Warning),
+    )
+
+  Row(
+    modifier = modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(20.dp),
+  ) {
+    Box(modifier = Modifier.size(118.dp), contentAlignment = Alignment.Center) {
+      Canvas(modifier = Modifier.fillMaxSize()) {
+        val stroke = 20.dp.toPx()
+        var startAngle = -90f
+        slices.forEach { (_, count, color) ->
+          val sweep = (count.toFloat() / total) * 360f
+          if (sweep > 0f) {
+            drawArc(
+              color = color,
+              startAngle = startAngle,
+              sweepAngle = (sweep - 3f).coerceAtLeast(1f),
+              useCenter = false,
+              style = Stroke(width = stroke, cap = StrokeCap.Butt),
+            )
+          }
+          startAngle += sweep
+        }
+      }
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+          text = "$total",
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+        )
+        Text(
+          text = "Students",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+
+    Column(
+      modifier = Modifier.weight(1f),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      slices.forEach { (label, count, color) ->
+        val pct = ((count * 100f) / total).toInt()
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(color))
+            Text(
+              text = label,
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+          }
+          Text(
+            text = "$count ($pct%)",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun NoticeCard(
+  notice: NoticeEntity,
+  canDelete: Boolean = false,
+  onDelete: (() -> Unit)? = null,
+  modifier: Modifier = Modifier,
+) {
+  val (categoryColor, categoryBg, icon) =
+    when (notice.category) {
+      "Event" -> Triple(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer, Icons.Filled.Event)
+      "PTM" -> Triple(StatusColors.Warning, StatusColors.WarningBg, Icons.Filled.Groups)
+      "Academic" -> Triple(StatusColors.Success, StatusColors.SuccessBg, Icons.Filled.MenuBook)
+      else -> Triple(MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.secondaryContainer, Icons.Filled.Campaign)
+    }
+
+  Card(
+    modifier = modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(16.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+  ) {
+    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Surface(shape = RoundedCornerShape(50), color = categoryBg) {
+            Row(
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = categoryColor,
+                modifier = Modifier.size(13.dp),
+              )
+              Text(
+                text = notice.category,
+                style = MaterialTheme.typography.labelSmall,
+                color = categoryColor,
+                fontWeight = FontWeight.Bold,
+              )
+            }
+          }
+          Surface(
+            shape = RoundedCornerShape(50),
+            color =
+              if (notice.targetClass == null) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+              else MaterialTheme.colorScheme.secondaryContainer,
+          ) {
+            Text(
+              text =
+                if (notice.targetClass == null) "School-Wide (C1–C8)"
+                else "Class ${notice.targetClass} Only",
+              style = MaterialTheme.typography.labelSmall,
+              color =
+                if (notice.targetClass == null) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSecondaryContainer,
+              fontWeight = FontWeight.SemiBold,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+          }
+        }
+        if (canDelete && onDelete != null) {
+          IconButton(
+            onClick = onDelete,
+            modifier = Modifier.testTag("delete_notice_${notice.id}"),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.DeleteOutline,
+              contentDescription = "Delete notice",
+              tint = StatusColors.Danger,
+            )
+          }
+        }
+      }
+
+      Text(
+        text = notice.title,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      Text(
+        text = notice.message,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = "By ${notice.authorName} (${notice.authorRole})",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+          text = notice.dateLabel,
+          style = MaterialTheme.typography.bodySmall,
+          fontWeight = FontWeight.Medium,
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
+    }
+  }
+}
