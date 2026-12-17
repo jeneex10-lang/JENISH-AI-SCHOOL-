@@ -301,13 +301,13 @@ fun ParentPortalScreen(
           return (got * 100f) / max
         }
 
+        val testPct = avgForExam(ExamType.TEST)
         val ut1Pct = avgForExam(ExamType.UNIT_TEST_1)
         val ut2Pct = avgForExam(ExamType.UNIT_TEST_2)
         val halfYrPct = avgForExam(ExamType.HALF_YEARLY)
         val growthDelta = halfYrPct - ut1Pct
         val attendancePct = AcademicUtils.attendancePercentage(verifiedChild.attendanceHistoryCsv)
-        val lastDate =
-          verifiedChild.lastAttendanceDate.ifBlank { AcademicUtils.todayDateFormatted() }
+        val lastDate = verifiedChild.lastAttendanceDate
         val classNotices = notices.filter { it.targetClass == null || it.targetClass == childClass }
         val classPhotos =
           sharedPhotos.filter { it.targetClass == null || it.targetClass == childClass }
@@ -495,9 +495,10 @@ fun ParentPortalScreen(
               PerformanceLineChart(
                 points =
                   listOf(
-                    "Unit Test 1" to ut1Pct,
-                    "Unit Test 2" to ut2Pct,
-                    "Half-Yearly" to halfYrPct,
+                    "TEST" to testPct,
+                    "UT 1" to ut1Pct,
+                    "UT 2" to ut2Pct,
+                    "Half-Yr" to halfYrPct,
                   ),
                 lineColor = MaterialTheme.colorScheme.primary,
               )

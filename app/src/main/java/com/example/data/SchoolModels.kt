@@ -17,12 +17,13 @@ enum class ExamType(
   val shortLabel: String,
   val defaultMaxMarks: Int = 80,
 ) {
+  TEST("TEST", "TEST", "TEST", 80),
   UNIT_TEST_1("UNIT_TEST_1", "Unit Test 1", "UT 1", 80),
   UNIT_TEST_2("UNIT_TEST_2", "Unit Test 2", "UT 2", 80),
   HALF_YEARLY("HALF_YEARLY", "Half-Yearly", "Half-Yr", 80);
 
   companion object {
-    fun fromId(id: String): ExamType = entries.firstOrNull { it.id == id } ?: UNIT_TEST_1
+    fun fromId(id: String): ExamType = entries.firstOrNull { it.id == id } ?: TEST
   }
 }
 
@@ -93,20 +94,36 @@ object AcademicUtils {
   fun todayDateFormatted(): String =
     SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
 
+  fun todayShortDate(): String =
+    SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date())
+
   fun todayDateWithDay(): String =
     SimpleDateFormat("dd MMM yyyy (EEEE)", Locale.getDefault()).format(Date())
 
   fun formatTimeStamp(millis: Long): String =
     SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(millis))
 
-  fun parseAttendanceHistory(csv: String): List<Boolean> =
-    csv.split(",").mapNotNull { token ->
-      when (token.trim().uppercase()) {
-        "P" -> true
-        "A" -> false
+  fun parseAttendanceEntries(csv: String): List<Pair<String?, Boolean>> =
+    csv.split(",").mapNotNull { raw ->
+      val trimmed = raw.trim()
+      if (trimmed.isEmpty()) return@mapNotNull null
+      val colonIdx = trimmed.indexOf(':')
+      val (dateLabel, statusToken) =
+        if (colonIdx >= 0) {
+          trimmed.substring(0, colonIdx).trim().takeIf { it.isNotEmpty() } to
+            trimmed.substring(colonIdx + 1).trim().uppercase()
+        } else {
+          null to trimmed.uppercase()
+        }
+      when (statusToken) {
+        "P" -> dateLabel to true
+        "A" -> dateLabel to false
         else -> null
       }
     }
+
+  fun parseAttendanceHistory(csv: String): List<Boolean> =
+    parseAttendanceEntries(csv).map { it.second }
 
   fun attendancePercentage(csv: String): Int {
     val days = parseAttendanceHistory(csv)
@@ -116,11 +133,43 @@ object AcademicUtils {
   }
 
   fun toggleTodayAttendance(csv: String, isPresentToday: Boolean): String {
-    val days = parseAttendanceHistory(csv).toMutableList()
-    if (days.isEmpty()) {
-      return if (isPresentToday) "P" else "A"
+    val entries = parseAttendanceEntries(csv).toMutableList()
+    val status = if (isPresentToday) "P" else "A"
+    if (entries.isEmpty()) {
+      return status
     }
-    days[days.lastIndex] = isPresentToday
-    return days.joinToString(",") { if (it) "P" else "A" }
+    val existingDate = entries.last().first
+    entries[entries.lastIndex] = existingDate to isPresentToday
+    return entries.joinToString(",") { (date, present) ->
+      val flag = if (present) "P" else "A"
+      if (date != null) "$date:$flag" else flag
+    }
+  }
+
+  fun recordAttendanceForDate(
+    existingCsv: String,
+    lastDate: String,
+    todayDate: String,
+    shortDate: String,
+    isPresentToday: Boolean,
+  ): String {
+    val entries = parseAttendanceEntries(existingCsv).toMutableList()
+    val formattedToken = "$shortDate:${if (isPresentToday) "P" else "A"}"
+    return if (entries.isEmpty()) {
+      formattedToken
+    } else if (lastDate == todayDate || entries.last().first == shortDate) {
+      entries[entries.lastIndex] = shortDate to isPresentToday
+      entries.joinToString(",") { (date, present) ->
+        val flag = if (present) "P" else "A"
+        if (date != null) "$date:$flag" else flag
+      }
+    } else {
+      val base =
+        entries.joinToString(",") { (date, present) ->
+          val flag = if (present) "P" else "A"
+          if (date != null) "$date:$flag" else flag
+        }
+      "$base,$formattedToken"
+    }
   }
 }

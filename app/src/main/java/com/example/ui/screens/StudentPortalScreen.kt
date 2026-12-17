@@ -115,7 +115,7 @@ fun StudentPortalScreen(
   val grade = AcademicUtils.gradeForPercentage(percentage)
   val attendanceCsv = student?.attendanceHistoryCsv.orEmpty()
   val attendancePct = AcademicUtils.attendancePercentage(attendanceCsv)
-  val lastDate = student?.lastAttendanceDate?.ifBlank { AcademicUtils.todayDateFormatted() } ?: AcademicUtils.todayDateFormatted()
+  val lastDate = student?.lastAttendanceDate.orEmpty()
   val classNotices =
     notices.filter { it.targetClass == null || it.targetClass == session.selectedClass }
   val classPhotos =
@@ -532,9 +532,9 @@ private fun AttendanceSummaryCard(
   attendanceCsv: String,
   onOpenCalendar: () -> Unit,
 ) {
-  val days = AcademicUtils.parseAttendanceHistory(attendanceCsv)
-  val presentCount = days.count { it }
-  val absentCount = days.count { !it }
+  val entries = AcademicUtils.parseAttendanceEntries(attendanceCsv)
+  val presentCount = entries.count { it.second }
+  val absentCount = entries.count { !it.second }
 
   Card(
     onClick = onOpenCalendar,
@@ -556,34 +556,56 @@ private fun AttendanceSummaryCard(
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
         )
-        Surface(
-          shape = RoundedCornerShape(50),
-          color = if (isPresentToday) StatusColors.SuccessBg else StatusColors.DangerBg,
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        if (entries.isEmpty()) {
+          Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.primaryContainer,
           ) {
-            Icon(
-              imageVector = Icons.Filled.CheckCircle,
-              contentDescription = null,
-              tint = if (isPresentToday) StatusColors.Success else StatusColors.Danger,
-              modifier = Modifier.size(14.dp),
-            )
             Text(
-              text = if (isPresentToday) "$lastDate: Present" else "$lastDate: Absent",
+              text = "Starts ${AcademicUtils.todayDateFormatted()}",
               style = MaterialTheme.typography.labelSmall,
               fontWeight = FontWeight.Bold,
-              color = if (isPresentToday) StatusColors.Success else StatusColors.Danger,
+              color = MaterialTheme.colorScheme.onPrimaryContainer,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             )
           }
+          Text(
+            text = "Not marked yet by Teacher",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        } else {
+          Surface(
+            shape = RoundedCornerShape(50),
+            color = if (isPresentToday) StatusColors.SuccessBg else StatusColors.DangerBg,
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = null,
+                tint = if (isPresentToday) StatusColors.Success else StatusColors.Danger,
+                modifier = Modifier.size(14.dp),
+              )
+              Text(
+                text =
+                  if (isPresentToday) "${lastDate.ifBlank { AcademicUtils.todayDateFormatted() }}: Present"
+                  else "${lastDate.ifBlank { AcademicUtils.todayDateFormatted() }}: Absent",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (isPresentToday) StatusColors.Success else StatusColors.Danger,
+              )
+            }
+          }
+          Text(
+            text = "$presentCount Present • $absentCount Absent (${entries.size} school days)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
         }
-        Text(
-          text = "$presentCount Present • $absentCount Absent (${days.size} school days)",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Text(
           text = "Marked by Teacher • Tap to view calendar →",
           style = MaterialTheme.typography.labelMedium,
@@ -603,10 +625,9 @@ fun AttendanceCalendarCard(
   attendanceCsv: String,
   classLevel: Int,
 ) {
-  val days = AcademicUtils.parseAttendanceHistory(attendanceCsv)
-  val presentCount = days.count { it }
-  val absentCount = days.count { !it }
-  val weekdays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+  val entries = AcademicUtils.parseAttendanceEntries(attendanceCsv)
+  val presentCount = entries.count { it.second }
+  val absentCount = entries.count { !it.second }
 
   Card(
     shape = RoundedCornerShape(20.dp),
@@ -631,12 +652,17 @@ fun AttendanceCalendarCard(
           )
           Column {
             Text(
-              text = "Monthly Attendance",
+              text = "Daily Attendance",
               style = MaterialTheme.typography.titleLarge,
               fontWeight = FontWeight.Bold,
             )
             Text(
-              text = "${SchoolConstants.classDisplayName(classLevel)} • Updated $lastDate",
+              text =
+                if (lastDate.isBlank()) {
+                  "${SchoolConstants.classDisplayName(classLevel)} • Starts ${AcademicUtils.todayDateFormatted()}"
+                } else {
+                  "${SchoolConstants.classDisplayName(classLevel)} • Updated $lastDate"
+                },
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -662,65 +688,76 @@ fun AttendanceCalendarCard(
           modifier = Modifier.weight(1f),
         )
         AttendanceLegendPill(
-          label = if (isPresentToday) "Today: P" else "Today: A",
+          label =
+            when {
+              entries.isEmpty() -> "Today: —"
+              isPresentToday -> "Today: P"
+              else -> "Today: A"
+            },
           color = MaterialTheme.colorScheme.primary,
           bg = MaterialTheme.colorScheme.primaryContainer,
           modifier = Modifier.weight(1f),
         )
       }
 
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        weekdays.forEach { dayName ->
+      if (entries.isEmpty()) {
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
           Text(
-            text = dayName,
-            style = MaterialTheme.typography.labelSmall,
+            text =
+              "Attendance starts from today (${AcademicUtils.todayDateFormatted()}). Entries will appear here once Teacher saves today's attendance.",
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.padding(16.dp),
           )
         }
-      }
-
-      val rows = days.chunked(6)
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        rows.forEachIndexed { rowIdx, week ->
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            for (colIdx in 0 until 6) {
-              if (colIdx < week.size) {
-                val dayNumber = rowIdx * 6 + colIdx + 1
-                val isPresent = week[colIdx]
-                val isToday = dayNumber == days.size
-                Surface(
-                  modifier = Modifier.weight(1f).height(44.dp),
-                  shape = RoundedCornerShape(10.dp),
-                  color = if (isPresent) StatusColors.SuccessBg else StatusColors.DangerBg,
-                  border =
-                    if (isToday) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                    else BorderStroke(1.dp, (if (isPresent) StatusColors.Success else StatusColors.Danger).copy(alpha = 0.25f)),
-                ) {
-                  Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+      } else {
+        val rows = entries.chunked(5)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          rows.forEachIndexed { rowIdx, week ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              for (colIdx in 0 until 5) {
+                if (colIdx < week.size) {
+                  val dayNumber = rowIdx * 5 + colIdx + 1
+                  val (dateLabel, isPresent) = week[colIdx]
+                  val isToday = dayNumber == entries.size
+                  Surface(
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isPresent) StatusColors.SuccessBg else StatusColors.DangerBg,
+                    border =
+                      if (isToday) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                      else BorderStroke(1.dp, (if (isPresent) StatusColors.Success else StatusColors.Danger).copy(alpha = 0.25f)),
                   ) {
-                    Text(
-                      text = "$dayNumber",
-                      style = MaterialTheme.typography.labelMedium,
-                      fontWeight = FontWeight.Bold,
-                      color = if (isPresent) StatusColors.Success else StatusColors.Danger,
-                    )
-                    Text(
-                      text = if (isPresent) "P" else "A",
-                      style = MaterialTheme.typography.labelSmall,
-                      color = if (isPresent) StatusColors.Success else StatusColors.Danger,
-                    )
+                    Column(
+                      modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp),
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                      verticalArrangement = Arrangement.Center,
+                    ) {
+                      Text(
+                        text = dateLabel ?: "Day $dayNumber",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isPresent) StatusColors.Success else StatusColors.Danger,
+                        maxLines = 1,
+                      )
+                      Text(
+                        text = if (isPresent) "Present" else "Absent",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isPresent) StatusColors.Success else StatusColors.Danger,
+                      )
+                    }
                   }
+                } else {
+                  Spacer(modifier = Modifier.weight(1f))
                 }
-              } else {
-                Spacer(modifier = Modifier.weight(1f))
               }
             }
           }

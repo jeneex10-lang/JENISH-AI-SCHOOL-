@@ -126,7 +126,52 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
       }
     }
 
-    viewModelScope.launch { repository.ensureSeeded() }
+    viewModelScope.launch {
+      ensureInitialSeed()
+      if (savedSession != null) {
+        when (savedSession.role) {
+          UserRole.STUDENT -> {
+            val students = repository.allStudents.first()
+            val exists =
+              students.any {
+                it.classLevel == savedSession.selectedClass &&
+                  it.name.trim().equals(savedSession.username.trim(), ignoreCase = true)
+              }
+            if (!exists) {
+              logout()
+            }
+          }
+          UserRole.TEACHER -> {
+            val teachers = repository.allTeachers.first()
+            val exists =
+              teachers.any {
+                it.username.trim().equals(savedSession.username.trim(), ignoreCase = true)
+              }
+            if (!exists) {
+              logout()
+            }
+          }
+          UserRole.PARENT -> {
+            val childId = _verifiedParentChildId.value
+            if (childId != null) {
+              val students = repository.allStudents.first()
+              if (students.none { it.id == childId }) {
+                clearVerifiedParentChild()
+              }
+            }
+          }
+          UserRole.ADMIN -> Unit
+        }
+      }
+    }
+  }
+
+  private suspend fun ensureInitialSeed() {
+    val app = getApplication<Application>()
+    repository.ensureSeeded(
+      initialTeacherAlreadySeeded = SessionStore.isInitialTeacherSeeded(app),
+      onTeachersSeeded = { SessionStore.markInitialTeacherSeeded(app) },
+    )
   }
 
   fun clearLoginError() {
@@ -157,7 +202,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     viewModelScope.launch {
-      repository.ensureSeeded()
+      ensureInitialSeed()
 
       when (role) {
         UserRole.ADMIN -> {
@@ -521,20 +566,38 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     editedMarks: Map<Pair<Int, String>, Int>,
   ) {
     val active = _session.value ?: return
+    val classStudents = allStudents.value.filter { it.classLevel == classLevel }
+    if (classStudents.isEmpty()) return
     viewModelScope.launch {
-      val currentMarks =
-        allMarks.value.filter { it.classLevel == classLevel && it.examType == examType.id }
-      val updates =
-        currentMarks.map { mark ->
-          val newValue = editedMarks[mark.studentId to mark.subject]
-          if (newValue != null) {
-            mark.copy(marksObtained = newValue.coerceIn(0, maxMarks), maxMarks = maxMarks)
-          } else {
-            mark.copy(maxMarks = maxMarks, marksObtained = mark.marksObtained.coerceIn(0, maxMarks))
-          }
+      val now = System.currentTimeMillis()
+      val subjects = SchoolConstants.subjectsForClass(classLevel)
+      val existingMap =
+        allMarks.value
+          .filter { it.classLevel == classLevel && it.examType == examType.id }
+          .associateBy { it.studentId to it.subject }
+
+      val marksToSave = mutableListOf<MarkEntity>()
+      for (student in classStudents) {
+        for (subject in subjects) {
+          val key = student.id to subject
+          val existing = existingMap[key]
+          val rawScore = editedMarks[key] ?: existing?.marksObtained ?: 0
+          marksToSave.add(
+            MarkEntity(
+              id = existing?.id ?: 0,
+              studentId = student.id,
+              classLevel = classLevel,
+              examType = examType.id,
+              subject = subject,
+              marksObtained = rawScore.coerceIn(0, maxMarks),
+              maxMarks = maxMarks,
+              updatedAtMillis = now,
+            )
+          )
         }
+      }
       repository.saveMarks(
-        marksToUpdate = updates,
+        marksToSave = marksToSave,
         students = allStudents.value,
         updatedBy = "${active.username} (${active.role.shortLabel})",
       )
@@ -544,13 +607,22 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun saveClassAttendance(classLevel: Int, attendanceMap: Map<Int, Boolean>) {
+    val classStudents = allStudents.value.filter { it.classLevel == classLevel }
+    if (classStudents.isEmpty()) return
     viewModelScope.launch {
       val todayDate = AcademicUtils.todayDateFormatted()
-      val classStudents = allStudents.value.filter { it.classLevel == classLevel }
+      val shortDate = AcademicUtils.todayShortDate()
       val updates =
-        classStudents.mapNotNull { student ->
-          val presentToday = attendanceMap[student.id] ?: return@mapNotNull null
-          val updatedCsv = AcademicUtils.toggleTodayAttendance(student.attendanceHistoryCsv, presentToday)
+        classStudents.map { student ->
+          val presentToday = attendanceMap[student.id] ?: student.isPresentToday
+          val updatedCsv =
+            AcademicUtils.recordAttendanceForDate(
+              existingCsv = student.attendanceHistoryCsv,
+              lastDate = student.lastAttendanceDate,
+              todayDate = todayDate,
+              shortDate = shortDate,
+              isPresentToday = presentToday,
+            )
           student.copy(
             isPresentToday = presentToday,
             attendanceHistoryCsv = updatedCsv,
@@ -579,16 +651,19 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
       val audience =
         if (targetClass == null) "All School (Balvatika & Classes 1–8)"
         else SchoolConstants.classDisplayName(targetClass)
-      SchoolNotificationHelper.showUpdateNotification(
-        context = getApplication(),
-        title = "Notice: ${title.trim()}",
-        message = "$audience — ${message.trim()}",
-      )
+      val notified =
+        SchoolNotificationHelper.showUpdateNotification(
+          context = getApplication(),
+          title = "Announcement: ${title.trim()}",
+          message = "$audience — ${message.trim()}",
+        )
       _statusBanner.value =
         if (targetClass == null) {
-          "All-School announcement sent to Balvatika & Classes 1–8!"
+          if (notified) "All-School announcement published & mobile notification sent!"
+          else "All-School announcement published! (Turn on notifications to alert phone)"
         } else {
-          "Announcement published to ${SchoolConstants.classDisplayName(targetClass)}!"
+          if (notified) "Announcement published to ${SchoolConstants.classDisplayName(targetClass)} & notification sent!"
+          else "Announcement published to ${SchoolConstants.classDisplayName(targetClass)}!"
         }
     }
   }
@@ -622,16 +697,20 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
       val audience =
         if (targetClass == null) "All School"
         else SchoolConstants.classDisplayName(targetClass)
-      SchoolNotificationHelper.showUpdateNotification(
-        context = getApplication(),
-        title = "New Teacher Photo: ${title.trim().ifBlank { "Class Photo" }}",
-        message = "Shared with $audience by ${activeSession.username}",
-      )
+      val notified =
+        SchoolNotificationHelper.showPhotoNotification(
+          context = getApplication(),
+          title = "Photo Shared: ${title.trim().ifBlank { "Class Photo" }}",
+          message = "Shared with $audience by ${activeSession.username}",
+          filePath = savedPath,
+        )
       _statusBanner.value =
         if (targetClass == null) {
-          "Photo shared with All School (Students & Parents)!"
+          if (notified) "Photo shared with All School & mobile notification sent!"
+          else "Photo shared with All School (Students & Parents)!"
         } else {
-          "Photo shared with ${SchoolConstants.classDisplayName(targetClass)} Students & Parents!"
+          if (notified) "Photo shared with ${SchoolConstants.classDisplayName(targetClass)} & notification sent!"
+          else "Photo shared with ${SchoolConstants.classDisplayName(targetClass)} Students & Parents!"
         }
     }
   }

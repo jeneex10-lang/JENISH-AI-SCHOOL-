@@ -14,20 +14,11 @@ class SchoolRepository(private val schoolDao: SchoolDao) {
   val allSharedPhotos: Flow<List<SharedPhotoEntity>> = schoolDao.observeAllSharedPhotos()
   val allTeachers: Flow<List<TeacherEntity>> = schoolDao.observeAllTeachers()
 
-  suspend fun ensureSeeded() {
+  suspend fun ensureSeeded(initialTeacherAlreadySeeded: Boolean = false, onTeachersSeeded: () -> Unit = {}) {
     seedMutex.withLock {
-      if (schoolDao.getStudentCount() == 0) {
-        val seedStudents = SchoolSeedData.buildStudents()
-        val insertedIds = schoolDao.insertStudents(seedStudents)
-        val studentsWithIds =
-          seedStudents.mapIndexed { index, student ->
-            student.copy(id = insertedIds[index].toInt())
-          }
-        val seedMarks = SchoolSeedData.buildMarksForStudents(studentsWithIds)
-        schoolDao.insertMarks(seedMarks)
-        schoolDao.insertMarkHistory(SchoolSeedData.buildInitialMarkHistory(studentsWithIds, seedMarks))
-        schoolDao.insertNotices(SchoolSeedData.buildInitialNotices())
+      if (!initialTeacherAlreadySeeded && schoolDao.getTeacherCount() == 0) {
         schoolDao.insertTeachers(SchoolSeedData.buildInitialTeachers())
+        onTeachersSeeded()
       }
     }
   }
@@ -39,8 +30,7 @@ class SchoolRepository(private val schoolDao: SchoolDao) {
     existingClassStudents: List<StudentEntity>,
   ): StudentEntity {
     val nextRoll = (existingClassStudents.maxOfOrNull { it.rollNo } ?: 0) + 1
-    val defaultHistory = List(26) { "P" }.joinToString(",")
-    val today = AcademicUtils.todayDateFormatted()
+    // Attendance starts strictly from today's date when marked by Teacher (no fake past days).
     val newStudent =
       StudentEntity(
         name = name.trim(),
@@ -48,8 +38,8 @@ class SchoolRepository(private val schoolDao: SchoolDao) {
         classLevel = classLevel,
         parentName = parentName.trim().ifBlank { "Parent of ${name.trim()}" },
         isPresentToday = true,
-        attendanceHistoryCsv = defaultHistory,
-        lastAttendanceDate = today,
+        attendanceHistoryCsv = "",
+        lastAttendanceDate = "",
       )
     val newId = schoolDao.insertStudent(newStudent).toInt()
     val savedStudent = newStudent.copy(id = newId)
@@ -65,7 +55,7 @@ class SchoolRepository(private val schoolDao: SchoolDao) {
             classLevel = classLevel,
             examType = exam.id,
             subject = subject,
-            marksObtained = 60,
+            marksObtained = 0,
             maxMarks = SchoolConstants.DEFAULT_MAX_MARKS,
             updatedAtMillis = now,
           )
@@ -82,17 +72,18 @@ class SchoolRepository(private val schoolDao: SchoolDao) {
   }
 
   suspend fun saveMarks(
-    marksToUpdate: List<MarkEntity>,
+    marksToSave: List<MarkEntity>,
     students: List<StudentEntity>,
     updatedBy: String,
   ) {
-    if (marksToUpdate.isEmpty()) return
+    if (marksToSave.isEmpty()) return
     val now = System.currentTimeMillis()
     val dateLabel = AcademicUtils.formatTimeStamp(now)
     val studentMap = students.associateBy { it.id }
 
-    val stampedMarks = marksToUpdate.map { it.copy(updatedAtMillis = now) }
-    schoolDao.updateMarks(stampedMarks)
+    val stampedMarks = marksToSave.map { it.copy(updatedAtMillis = now) }
+    // insertMarks uses OnConflictStrategy.REPLACE so both updates and newly added exam types (e.g. TEST) save cleanly.
+    schoolDao.insertMarks(stampedMarks)
 
     val historyEntries =
       stampedMarks.map { mark ->

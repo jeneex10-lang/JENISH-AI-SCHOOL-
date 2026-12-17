@@ -69,6 +69,9 @@ interface SchoolDao {
   @Query("DELETE FROM shared_photos WHERE id = :photoId")
   suspend fun deleteSharedPhotoById(photoId: Int)
 
+  @Query("SELECT COUNT(*) FROM teachers")
+  suspend fun getTeacherCount(): Int
+
   @Query("SELECT * FROM teachers ORDER BY username ASC")
   fun observeAllTeachers(): Flow<List<TeacherEntity>>
 

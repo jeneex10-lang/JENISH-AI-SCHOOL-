@@ -4,6 +4,7 @@ import com.example.data.AcademicUtils
 import com.example.data.ExamType
 import com.example.data.SchoolConstants
 import com.example.data.SchoolSeedData
+import com.example.data.StudentEntity
 import com.example.data.UserRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,6 +27,7 @@ class ExampleUnitTest {
     assertEquals((0..8).toList(), SchoolConstants.CLASSES)
     assertEquals("Balvatika", SchoolConstants.classDisplayName(0))
     assertEquals(80, SchoolConstants.DEFAULT_MAX_MARKS)
+    assertTrue(ExamType.entries.contains(ExamType.TEST))
 
     assertEquals(listOf("Gujarati", "Ganit"), SchoolConstants.subjectsForClass(0))
     assertEquals(listOf("Gujarati", "Ganit"), SchoolConstants.subjectsForClass(1))
@@ -48,32 +50,64 @@ class ExampleUnitTest {
   }
 
   @Test
-  fun seedData_coversBalvatikaThroughClass8And80Marks() {
-    val students = SchoolSeedData.buildStudents().mapIndexed { index, student ->
-      student.copy(id = index + 1)
-    }
-    assertEquals(54, students.size)
-    for (cls in 0..8) {
-      assertEquals(6, students.count { it.classLevel == cls })
-    }
+  fun seedData_clearsOldStudentsAndNoticesAndSeedsTestMarksForNewStudents() {
+    assertTrue(SchoolSeedData.buildStudents().isEmpty())
+    assertTrue(SchoolSeedData.buildInitialNotices().isEmpty())
 
-    val marks = SchoolSeedData.buildMarksForStudents(students)
+    val customStudent =
+      StudentEntity(
+        id = 1,
+        name = "Test Student",
+        rollNo = 1,
+        classLevel = 4,
+        parentName = "Parent",
+        isPresentToday = true,
+        attendanceHistoryCsv = "",
+        lastAttendanceDate = "",
+      )
+    val marks = SchoolSeedData.buildMarksForStudents(listOf(customStudent))
     assertTrue(marks.all { it.maxMarks == 80 })
+    assertTrue(marks.any { it.examType == ExamType.TEST.id })
     val expectedMarksCount =
-      students.sumOf { st ->
-        ExamType.entries.size * SchoolConstants.subjectsForClass(st.classLevel).size
-      }
+      ExamType.entries.size * SchoolConstants.subjectsForClass(customStudent.classLevel).size
     assertEquals(expectedMarksCount, marks.size)
-
-    val notices = SchoolSeedData.buildInitialNotices()
-    assertTrue(notices.any { it.targetClass == null })
-    for (cls in 0..8) {
-      assertTrue(notices.any { it.targetClass == cls })
-    }
   }
 
   @Test
-  fun academicUtils_computesAttendanceAndGradesAccurately() {
+  fun academicUtils_startsAttendanceFromTodayDateAndComputesGrades() {
+    val day1 =
+      AcademicUtils.recordAttendanceForDate(
+        existingCsv = "",
+        lastDate = "",
+        todayDate = "16 Dec 2026",
+        shortDate = "16 Dec",
+        isPresentToday = true,
+      )
+    assertEquals("16 Dec:P", day1)
+    assertEquals(100, AcademicUtils.attendancePercentage(day1))
+
+    val sameDayUpdated =
+      AcademicUtils.recordAttendanceForDate(
+        existingCsv = day1,
+        lastDate = "16 Dec 2026",
+        todayDate = "16 Dec 2026",
+        shortDate = "16 Dec",
+        isPresentToday = false,
+      )
+    assertEquals("16 Dec:A", sameDayUpdated)
+    assertEquals(0, AcademicUtils.attendancePercentage(sameDayUpdated))
+
+    val day2 =
+      AcademicUtils.recordAttendanceForDate(
+        existingCsv = day1,
+        lastDate = "16 Dec 2026",
+        todayDate = "17 Dec 2026",
+        shortDate = "17 Dec",
+        isPresentToday = false,
+      )
+    assertEquals("16 Dec:P,17 Dec:A", day2)
+    assertEquals(50, AcademicUtils.attendancePercentage(day2))
+
     val csv = "P,P,P,A,P"
     assertEquals(80, AcademicUtils.attendancePercentage(csv))
     val updated = AcademicUtils.toggleTodayAttendance(csv, false)
@@ -88,8 +122,5 @@ class ExampleUnitTest {
     val teachers = SchoolSeedData.buildInitialTeachers()
     assertTrue(teachers.any { it.username == "Ms. Patel" })
     assertTrue(teachers.all { it.customPassword == null })
-
-    val students = SchoolSeedData.buildStudents()
-    assertTrue(students.all { it.customPassword == null })
   }
 }

@@ -51,4 +51,20 @@ object SessionStore {
   fun clearSession(context: Context) {
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
   }
+
+  private const val APP_FLAGS_PREFS = "baravala_app_flags_v5"
+  private const val KEY_INITIAL_TEACHER_SEEDED = "initial_teacher_seeded_v5"
+
+  fun isInitialTeacherSeeded(context: Context): Boolean =
+    context
+      .getSharedPreferences(APP_FLAGS_PREFS, Context.MODE_PRIVATE)
+      .getBoolean(KEY_INITIAL_TEACHER_SEEDED, false)
+
+  fun markInitialTeacherSeeded(context: Context) {
+    context
+      .getSharedPreferences(APP_FLAGS_PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putBoolean(KEY_INITIAL_TEACHER_SEEDED, true)
+      .apply()
+  }
 }

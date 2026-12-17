@@ -397,7 +397,16 @@ private fun LoginFormCard(
       OutlinedTextField(
         value = username,
         onValueChange = onUsernameChange,
-        label = { Text("Username (e.g., Jenish Padaya, Ms. Patel)") },
+        label = {
+          Text(
+            when (selectedRole) {
+              UserRole.TEACHER -> "Teacher Username (Added by Admin)"
+              UserRole.STUDENT -> "Student Username (Added by Teacher)"
+              UserRole.PARENT -> "Parent Name"
+              UserRole.ADMIN -> "Admin Username"
+            }
+          )
+        },
         leadingIcon = { Icon(imageVector = Icons.Filled.Person, contentDescription = null) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -405,16 +414,15 @@ private fun LoginFormCard(
         modifier = Modifier.fillMaxWidth().testTag("username_input"),
       )
 
-      // Quick-fill username chips
-      FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        listOf("Jenish Padaya", "Aarav Patel", "Ms. Patel").forEach { suggestion ->
+      if (selectedRole == UserRole.TEACHER) {
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
           FilterChip(
-            selected = username == suggestion,
-            onClick = { onUsernameChange(suggestion) },
-            label = { Text(suggestion, style = MaterialTheme.typography.labelMedium) },
+            selected = username == "Ms. Patel",
+            onClick = { onUsernameChange("Ms. Patel") },
+            label = { Text("Ms. Patel", style = MaterialTheme.typography.labelMedium) },
           )
         }
       }

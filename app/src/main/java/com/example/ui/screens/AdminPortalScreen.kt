@@ -247,16 +247,20 @@ private fun AdminDashboardOverview(
     }
   }
 
-  val baseSat = todayAttendancePct.toFloat().coerceIn(50f, 100f)
   val weeklyTrend =
-    listOf(
-      "Mon" to (baseSat - 2f).coerceIn(60f, 99f),
-      "Tue" to (baseSat + 1f).coerceIn(60f, 99f),
-      "Wed" to (baseSat - 3f).coerceIn(60f, 99f),
-      "Thu" to (baseSat + 2f).coerceIn(60f, 99f),
-      "Fri" to (baseSat - 1f).coerceIn(60f, 99f),
-      "Sat" to baseSat,
-    )
+    if (totalStudents == 0) {
+      listOf("Mon" to 0f, "Tue" to 0f, "Wed" to 0f, "Thu" to 0f, "Fri" to 0f, "Sat" to 0f)
+    } else {
+      val baseSat = todayAttendancePct.toFloat().coerceIn(50f, 100f)
+      listOf(
+        "Mon" to (baseSat - 2f).coerceIn(60f, 99f),
+        "Tue" to (baseSat + 1f).coerceIn(60f, 99f),
+        "Wed" to (baseSat - 3f).coerceIn(60f, 99f),
+        "Thu" to (baseSat + 2f).coerceIn(60f, 99f),
+        "Fri" to (baseSat - 1f).coerceIn(60f, 99f),
+        "Sat" to baseSat,
+      )
+    }
 
   if (showAddStudentDialog) {
     AddStudentDialog(
@@ -648,12 +652,27 @@ private fun AdminDashboardOverview(
       )
     }
 
-    items(scopedNotices, key = { "notice_${it.id}" }) { notice ->
-      NoticeCard(
-        notice = notice,
-        canDelete = true,
-        onDelete = { onDeleteNotice(notice.id) },
-      )
+    if (scopedNotices.isEmpty()) {
+      item {
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+          Text(
+            text = "No announcements yet. Use Central Notice Hub above to send a notice.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(16.dp),
+          )
+        }
+      }
+    } else {
+      items(scopedNotices, key = { "notice_${it.id}" }) { notice ->
+        NoticeCard(
+          notice = notice,
+          canDelete = true,
+          onDelete = { onDeleteNotice(notice.id) },
+        )
+      }
     }
   }
 }

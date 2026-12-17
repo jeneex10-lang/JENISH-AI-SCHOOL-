@@ -265,7 +265,7 @@ fun TeacherMarksEditor(
   onRemoveProfilePhoto: () -> Unit = {},
   showPhotoCard: Boolean = true,
 ) {
-  var selectedExam by rememberSaveable { mutableStateOf(ExamType.HALF_YEARLY) }
+  var selectedExam by rememberSaveable { mutableStateOf(ExamType.TEST) }
   val classSubjects = SchoolConstants.subjectsForClass(activeClass)
   var selectedSubject by rememberSaveable(activeClass) { mutableStateOf(classSubjects.first()) }
   var maxMarks by rememberSaveable { mutableIntStateOf(SchoolConstants.DEFAULT_MAX_MARKS) }
@@ -441,92 +441,125 @@ fun TeacherMarksEditor(
       }
     }
 
-    items(classStudents, key = { it.id }) { student ->
-      val key = student.id to selectedSubject
-      val currentScore = draftMarks[key] ?: 0
-      val studentTotal =
-        classSubjects.sumOf { s -> (draftMarks[student.id to s] ?: 0).coerceIn(0, maxMarks) }
-      val studentMax = maxMarks * classSubjects.size
-      val studentPct = if (studentMax == 0) 0f else (studentTotal * 100f) / studentMax
-
-      Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(12.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+    if (classStudents.isEmpty()) {
+      item {
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
         ) {
-          Column(modifier = Modifier.weight(1f)) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.PersonAdd,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(34.dp),
+            )
             Text(
-              text = "${student.rollNo.toString().padStart(2, '0')}. ${student.name}",
+              text = "No students in ${SchoolConstants.classDisplayName(activeClass)} yet.",
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.Bold,
             )
             Text(
-              text = String.format(Locale.US, "Avg: %.1f%% • %s", studentPct, selectedSubject),
+              text = "Tap 'Add Student' above to add students and enter marks for ${selectedExam.label}.",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
+        }
+      }
+    } else {
+      items(classStudents, key = { it.id }) { student ->
+        val key = student.id to selectedSubject
+        val currentScore = draftMarks[key] ?: 0
+        val studentTotal =
+          classSubjects.sumOf { s -> (draftMarks[student.id to s] ?: 0).coerceIn(0, maxMarks) }
+        val studentMax = maxMarks * classSubjects.size
+        val studentPct = if (studentMax == 0) 0f else (studentTotal * 100f) / studentMax
 
-          IconButton(
-            onClick = { draftMarks[key] = (currentScore - 1).coerceIn(0, maxMarks) },
-            modifier = Modifier.testTag("dec_mark_${student.rollNo}"),
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            Icon(imageVector = Icons.Filled.Remove, contentDescription = "Decrease mark")
-          }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "${student.rollNo.toString().padStart(2, '0')}. ${student.name}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+              )
+              Text(
+                text = String.format(Locale.US, "Avg: %.1f%% • %s", studentPct, selectedSubject),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
 
-          OutlinedTextField(
-            value = currentScore.toString(),
-            onValueChange = { raw ->
-              val digits = raw.filter { it.isDigit() }
-              val parsed = digits.toIntOrNull() ?: 0
-              draftMarks[key] = parsed.coerceIn(0, maxMarks)
-            },
-            singleLine = true,
-            suffix = { Text("/$maxMarks", style = MaterialTheme.typography.bodySmall) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.width(96.dp).testTag("mark_input_${student.rollNo}"),
-          )
+            IconButton(
+              onClick = { draftMarks[key] = (currentScore - 1).coerceIn(0, maxMarks) },
+              modifier = Modifier.testTag("dec_mark_${student.rollNo}"),
+            ) {
+              Icon(imageVector = Icons.Filled.Remove, contentDescription = "Decrease mark")
+            }
 
-          IconButton(
-            onClick = { draftMarks[key] = (currentScore + 1).coerceIn(0, maxMarks) },
-            modifier = Modifier.testTag("inc_mark_${student.rollNo}"),
-          ) {
-            Icon(imageVector = Icons.Filled.Add, contentDescription = "Increase mark")
-          }
-
-          IconButton(
-            onClick = { pendingDeleteStudent = student },
-            modifier = Modifier.testTag("delete_student_${student.rollNo}"),
-          ) {
-            Icon(
-              imageVector = Icons.Filled.DeleteOutline,
-              contentDescription = "Delete ${student.name}",
-              tint = StatusColors.Danger,
+            OutlinedTextField(
+              value = currentScore.toString(),
+              onValueChange = { raw ->
+                val digits = raw.filter { it.isDigit() }
+                val parsed = digits.toIntOrNull() ?: 0
+                draftMarks[key] = parsed.coerceIn(0, maxMarks)
+              },
+              singleLine = true,
+              suffix = { Text("/$maxMarks", style = MaterialTheme.typography.bodySmall) },
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.width(96.dp).testTag("mark_input_${student.rollNo}"),
             )
+
+            IconButton(
+              onClick = { draftMarks[key] = (currentScore + 1).coerceIn(0, maxMarks) },
+              modifier = Modifier.testTag("inc_mark_${student.rollNo}"),
+            ) {
+              Icon(imageVector = Icons.Filled.Add, contentDescription = "Increase mark")
+            }
+
+            IconButton(
+              onClick = { pendingDeleteStudent = student },
+              modifier = Modifier.testTag("delete_student_${student.rollNo}"),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.DeleteOutline,
+                contentDescription = "Delete ${student.name}",
+                tint = StatusColors.Danger,
+              )
+            }
           }
         }
       }
-    }
 
-    item {
-      Button(
-        onClick = { onSaveMarks(activeClass, selectedExam, maxMarks, draftMarks.toMap()) },
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth().height(52.dp).testTag("save_marks_button"),
-      ) {
-        Icon(imageVector = Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(20.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-          text = "Save ${SchoolConstants.classDisplayName(activeClass)} Marks",
-          style = MaterialTheme.typography.labelLarge,
-          fontWeight = FontWeight.Bold,
-        )
+      item {
+        Button(
+          onClick = { onSaveMarks(activeClass, selectedExam, maxMarks, draftMarks.toMap()) },
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().height(52.dp).testTag("save_marks_button"),
+        ) {
+          Icon(imageVector = Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(20.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Save ${SchoolConstants.classDisplayName(activeClass)} ${selectedExam.label} Marks",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+          )
+        }
       }
     }
   }
@@ -626,6 +659,7 @@ fun TeacherAttendanceMarker(
             }
             OutlinedButton(
               onClick = { classStudents.forEach { draftAttendance[it.id] = true } },
+              enabled = classStudents.isNotEmpty(),
               modifier = Modifier.testTag("mark_all_present_button"),
             ) {
               Text("All Present")
@@ -648,7 +682,7 @@ fun TeacherAttendanceMarker(
                 modifier = Modifier.size(16.dp),
               )
               Text(
-                text = "Auto Date: $todayAutomaticDate",
+                text = "Starts Today (Auto Date): $todayAutomaticDate",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -659,74 +693,107 @@ fun TeacherAttendanceMarker(
       }
     }
 
-    items(classStudents, key = { it.id }) { student ->
-      val isPresent = draftAttendance[student.id] ?: student.isPresentToday
-      Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border =
-          BorderStroke(
-            1.dp,
-            (if (isPresent) StatusColors.Success else StatusColors.Danger).copy(alpha = 0.3f),
-          ),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
+    if (classStudents.isEmpty()) {
+      item {
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
         ) {
-          Column(modifier = Modifier.weight(1f)) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.FactCheck,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(34.dp),
+            )
             Text(
-              text = "${student.rollNo.toString().padStart(2, '0')}. ${student.name}",
+              text = "No students in ${SchoolConstants.classDisplayName(activeClass)} yet.",
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.Bold,
             )
             Text(
-              text = if (isPresent) "Status: Present" else "Status: Absent",
+              text = "Add students above to start marking attendance from today ($todayAutomaticDate).",
               style = MaterialTheme.typography.bodySmall,
-              fontWeight = FontWeight.SemiBold,
-              color = if (isPresent) StatusColors.Success else StatusColors.Danger,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(
-              checked = isPresent,
-              onCheckedChange = { draftAttendance[student.id] = it },
-              colors =
-                SwitchDefaults.colors(
-                  checkedThumbColor = StatusColors.Success,
-                  checkedTrackColor = StatusColors.SuccessBg,
-                ),
-              modifier = Modifier.testTag("attendance_switch_${student.rollNo}"),
-            )
-            IconButton(
-              onClick = { pendingDeleteStudent = student },
-              modifier = Modifier.testTag("attendance_delete_student_${student.rollNo}"),
-            ) {
-              Icon(
-                imageVector = Icons.Filled.DeleteOutline,
-                contentDescription = "Delete ${student.name}",
-                tint = StatusColors.Danger,
+        }
+      }
+    } else {
+      items(classStudents, key = { it.id }) { student ->
+        val isPresent = draftAttendance[student.id] ?: student.isPresentToday
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          border =
+            BorderStroke(
+              1.dp,
+              (if (isPresent) StatusColors.Success else StatusColors.Danger).copy(alpha = 0.3f),
+            ),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "${student.rollNo.toString().padStart(2, '0')}. ${student.name}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
               )
+              Text(
+                text = if (isPresent) "Status: Present" else "Status: Absent",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isPresent) StatusColors.Success else StatusColors.Danger,
+              )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Switch(
+                checked = isPresent,
+                onCheckedChange = { draftAttendance[student.id] = it },
+                colors =
+                  SwitchDefaults.colors(
+                    checkedThumbColor = StatusColors.Success,
+                    checkedTrackColor = StatusColors.SuccessBg,
+                  ),
+                modifier = Modifier.testTag("attendance_switch_${student.rollNo}"),
+              )
+              IconButton(
+                onClick = { pendingDeleteStudent = student },
+                modifier = Modifier.testTag("attendance_delete_student_${student.rollNo}"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.DeleteOutline,
+                  contentDescription = "Delete ${student.name}",
+                  tint = StatusColors.Danger,
+                )
+              }
             }
           }
         }
       }
-    }
 
-    item {
-      Button(
-        onClick = { onSaveAttendance(activeClass, draftAttendance.toMap()) },
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth().height(52.dp).testTag("save_attendance_button"),
-      ) {
-        Icon(imageVector = Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-          text = "Save ${SchoolConstants.classDisplayName(activeClass)} Attendance",
-          style = MaterialTheme.typography.labelLarge,
-          fontWeight = FontWeight.Bold,
-        )
+      item {
+        Button(
+          onClick = { onSaveAttendance(activeClass, draftAttendance.toMap()) },
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().height(52.dp).testTag("save_attendance_button"),
+        ) {
+          Icon(imageVector = Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Save ${SchoolConstants.classDisplayName(activeClass)} Attendance",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+          )
+        }
       }
     }
   }
@@ -888,12 +955,29 @@ fun TeacherNoticeComposer(
       )
     }
 
-    items(filteredNotices, key = { it.id }) { notice ->
-      NoticeCard(
-        notice = notice,
-        canDelete = true,
-        onDelete = { onDeleteNotice(notice.id) },
-      )
+    if (filteredNotices.isEmpty()) {
+      item {
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+        ) {
+          Text(
+            text = "No announcements yet. Write a notice above to broadcast and notify Students & Parents.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(16.dp),
+          )
+        }
+      }
+    } else {
+      items(filteredNotices, key = { it.id }) { notice ->
+        NoticeCard(
+          notice = notice,
+          canDelete = true,
+          onDelete = { onDeleteNotice(notice.id) },
+        )
+      }
     }
   }
 }

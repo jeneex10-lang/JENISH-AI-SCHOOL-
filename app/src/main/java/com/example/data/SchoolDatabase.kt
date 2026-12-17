@@ -16,7 +16,7 @@ import androidx.room.RoomDatabase
       TeacherEntity::class,
       ParentAccountEntity::class,
     ],
-  version = 4,
+  version = 5,
   exportSchema = false,
 )
 abstract class SchoolDatabase : RoomDatabase() {
