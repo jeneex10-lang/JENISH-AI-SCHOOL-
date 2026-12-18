@@ -3,6 +3,9 @@ package com.example.data
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -19,6 +22,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +50,8 @@ tailrec fun Context?.findActivity(): Activity? =
   }
 
 object GoogleAuthManager {
+  private const val TAG = "Auth"
+  private const val EXPECTED_DEBUG_SHA1 = "DB:BC:AA:D9:B9:C5:9E:4B:4B:A1:3A:C8:9A:55:7D:EC:89:32:42:E9"
   private val authScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
   fun isFirebaseConfigured(context: Context): Boolean =
@@ -57,6 +63,21 @@ object GoogleAuthManager {
   }
 
   private fun authOrNull(): FirebaseAuth? = runCatching { Firebase.auth }.getOrNull()
+
+  @Suppress("DEPRECATION")
+  fun getAppSigningSha1(context: Context): String? = runCatching {
+    val pm = context.packageManager
+    val certBytes =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+      } else {
+        val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+        info.signatures?.firstOrNull()?.toByteArray()
+      } ?: return null
+    val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+    digest.joinToString(":") { byte -> "%02X".format(byte) }
+  }.getOrNull()
 
   val authStateFlow: StateFlow<FirebaseUser?> =
     callbackFlow {
@@ -130,13 +151,33 @@ object GoogleAuthManager {
       signInWithGoogleCredential(result.credential)
     } catch (e: CancellationException) {
       throw e
-    } catch (_: GetCredentialCancellationException) {
-      GoogleAuthResult.Cancelled
+    } catch (e: GetCredentialCancellationException) {
+      Log.w(TAG, "Google Sign-In cancelled or dismissed: ${e.errorMessage}", e)
+      val actualSha1 = getAppSigningSha1(context)
+      if (actualSha1 != null && !actualSha1.equals(EXPECTED_DEBUG_SHA1, ignoreCase = true)) {
+        GoogleAuthResult.Error(
+          "APK signing SHA-1 mismatch!\n" +
+            "This APK SHA-1: $actualSha1\n" +
+            "Expected SHA-1: $EXPECTED_DEBUG_SHA1\n" +
+            "Add DEBUG_KEYSTORE_BASE64 secret in GitHub or register this SHA-1 in Firebase Console."
+        )
+      } else {
+        GoogleAuthResult.Error(
+          "Google Sign-In did not complete (${e.errorMessage ?: "cancelled"}). " +
+            "Try selecting your main Google account or check Google Play Services & internet. (SHA-1: ${actualSha1 ?: "unknown"})"
+        )
+      }
     } catch (e: NoCredentialException) {
+      Log.w(TAG, "No Google credential available", e)
       GoogleAuthResult.Error("No Google account available on this device. Please add a Google account and try again.")
     } catch (e: GetCredentialException) {
-      GoogleAuthResult.Error(e.errorMessage?.toString() ?: "Google Sign-In could not be completed.")
+      Log.e(TAG, "Google Sign-In failed: type=${e.type}, message=${e.errorMessage}", e)
+      val actualSha1 = getAppSigningSha1(context)
+      GoogleAuthResult.Error(
+        "${e.errorMessage ?: "Google Sign-In could not be completed."} (SHA-1: ${actualSha1 ?: "unknown"})"
+      )
     } catch (e: Exception) {
+      Log.e(TAG, "Google Sign-In unexpected error", e)
       GoogleAuthResult.Error(e.localizedMessage ?: "Google Sign-In failed.")
     }
   }
@@ -160,6 +201,7 @@ object GoogleAuthManager {
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
+      Log.e(TAG, "Firebase signInWithCredential failed", e)
       GoogleAuthResult.Error(e.localizedMessage ?: "Failed to authenticate with Firebase.")
     }
   }
