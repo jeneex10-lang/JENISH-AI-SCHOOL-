@@ -89,6 +89,8 @@ import com.example.ui.theme.StatusColors
 
 @Composable
 fun LoginScreen(
+  googleEmail: String?,
+  isSyncingCloud: Boolean,
   loginError: String?,
   pendingPasswordSetup: PendingPasswordSetup?,
   passwordSetupError: String?,
@@ -97,6 +99,7 @@ fun LoginScreen(
   onLogin: (username: String, password: String, role: UserRole, selectedClass: Int) -> Unit,
   onCompletePasswordSetup: (newPassword: String, confirmPassword: String) -> Unit,
   onCancelPasswordSetup: () -> Unit,
+  onSwitchGoogleAccount: () -> Unit,
 ) {
   var selectedRole by rememberSaveable { mutableStateOf(UserRole.STUDENT) }
   var username by rememberSaveable { mutableStateOf("") }
@@ -135,30 +138,40 @@ fun LoginScreen(
                 modifier = Modifier.widthIn(max = 520.dp),
               )
             } else {
-              LoginFormCard(
-                selectedRole = selectedRole,
-                onRoleChange = {
-                  selectedRole = it
-                  onClearError()
-                },
-                username = username,
-                onUsernameChange = {
-                  username = it
-                  onClearError()
-                },
-                password = password,
-                onPasswordChange = {
-                  password = it
-                  onClearError()
-                },
-                passwordVisible = passwordVisible,
-                onTogglePassword = { passwordVisible = !passwordVisible },
-                selectedClass = selectedClass,
-                onClassChange = { selectedClass = it },
-                loginError = loginError,
-                onSubmit = { onLogin(username, password, selectedRole, selectedClass) },
+              Column(
                 modifier = Modifier.widthIn(max = 520.dp),
-              )
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                CloudAccountBanner(
+                  googleEmail = googleEmail,
+                  isSyncingCloud = isSyncingCloud,
+                  onSwitchGoogleAccount = onSwitchGoogleAccount,
+                )
+                LoginFormCard(
+                  selectedRole = selectedRole,
+                  onRoleChange = {
+                    selectedRole = it
+                    onClearError()
+                  },
+                  username = username,
+                  onUsernameChange = {
+                    username = it
+                    onClearError()
+                  },
+                  password = password,
+                  onPasswordChange = {
+                    password = it
+                    onClearError()
+                  },
+                  passwordVisible = passwordVisible,
+                  onTogglePassword = { passwordVisible = !passwordVisible },
+                  selectedClass = selectedClass,
+                  onClassChange = { selectedClass = it },
+                  loginError = loginError,
+                  onSubmit = { onLogin(username, password, selectedRole, selectedClass) },
+                  modifier = Modifier.fillMaxWidth(),
+                )
+              }
             }
           }
         }
@@ -184,6 +197,12 @@ fun LoginScreen(
               modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
             )
           } else {
+            CloudAccountBanner(
+              googleEmail = googleEmail,
+              isSyncingCloud = isSyncingCloud,
+              onSwitchGoogleAccount = onSwitchGoogleAccount,
+              modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
+            )
             LoginFormCard(
               selectedRole = selectedRole,
               onRoleChange = {
@@ -237,8 +256,9 @@ private fun LoginHeroHeader(modifier: Modifier = Modifier) {
               Brush.verticalGradient(
                 colors =
                   listOf(
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
+                    Color.Black.copy(alpha = 0.22f),
+                    Color.Black.copy(alpha = 0.12f),
+                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
                   )
               )
             )
@@ -752,6 +772,49 @@ private fun CreatePasswordCard(
         modifier = Modifier.align(Alignment.CenterHorizontally).testTag("cancel_password_setup_button"),
       ) {
         Text("Back to Sign In")
+      }
+    }
+  }
+}
+
+@Composable
+private fun CloudAccountBanner(
+  googleEmail: String?,
+  isSyncingCloud: Boolean,
+  onSwitchGoogleAccount: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    modifier = modifier,
+    shape = RoundedCornerShape(14.dp),
+    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = if (isSyncingCloud) "Syncing School Cloud..." else "Cloud Sync Active",
+          style = MaterialTheme.typography.labelSmall,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.primary,
+        )
+        if (!googleEmail.isNullOrBlank()) {
+          Text(
+            text = googleEmail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+      TextButton(
+        onClick = onSwitchGoogleAccount,
+        modifier = Modifier.testTag("switch_google_account_button"),
+      ) {
+        Text("Switch Google")
       }
     }
   }

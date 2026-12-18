@@ -99,6 +99,7 @@ object SchoolNotificationHelper {
     title: String,
     message: String,
     filePath: String?,
+    photoBase64: String? = null,
   ): Boolean {
     if (!areNotificationsEnabled(context)) return false
     ensureChannel(context)
@@ -117,12 +118,12 @@ object SchoolNotificationHelper {
       )
 
     val photoBitmap =
-      filePath?.let { path ->
+      filePath?.takeIf { it.isNotBlank() }?.let { path ->
         runCatching {
           val file = File(path)
           if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
         }.getOrNull()
-      }
+      } ?: ProfilePhotoStore.decodeBase64ToAndroidBitmap(photoBase64)
 
     val builder =
       NotificationCompat.Builder(context, CHANNEL_ID)

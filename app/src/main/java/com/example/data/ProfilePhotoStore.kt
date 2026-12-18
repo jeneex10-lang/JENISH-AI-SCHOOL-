@@ -4,8 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Base64
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -56,7 +58,34 @@ object ProfilePhotoStore {
     }.getOrNull()
   }
 
+  fun encodeSharedPhotoFromUri(context: Context, uri: Uri): Pair<String, String>? {
+    return runCatching {
+      val input = context.contentResolver.openInputStream(uri) ?: return null
+      val decoded = input.use { BitmapFactory.decodeStream(it) } ?: return null
+      val localPath = saveSharedPhotoFromUri(context, uri).orEmpty()
+
+      var candidate = scaleDown(decoded, maxDim = 760)
+      var quality = 72
+      var bytes: ByteArray
+      while (true) {
+        val baos = ByteArrayOutputStream()
+        candidate.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+        bytes = baos.toByteArray()
+        val base64Len = ((bytes.size + 2) / 3) * 4
+        if (base64Len <= 450_000 || quality <= 35) {
+          break
+        }
+        quality -= 12
+        candidate = scaleDown(candidate, maxDim = (maxOf(candidate.width, candidate.height) * 0.8f).toInt().coerceAtLeast(320))
+      }
+      val base64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+      if (base64.isEmpty() || base64.length > 590_000) return null
+      localPath to base64
+    }.getOrNull()
+  }
+
   fun loadImageBitmapFromPath(path: String): ImageBitmap? {
+    if (path.isBlank()) return null
     return runCatching {
       val file = File(path)
       if (!file.exists()) return null
@@ -64,8 +93,21 @@ object ProfilePhotoStore {
     }.getOrNull()
   }
 
+  fun decodeBase64ToAndroidBitmap(base64: String?): Bitmap? {
+    if (base64.isNullOrBlank()) return null
+    return runCatching {
+      val bytes = Base64.decode(base64, Base64.DEFAULT)
+      BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }.getOrNull()
+  }
+
+  fun decodeBase64ToImageBitmap(base64: String?): ImageBitmap? =
+    decodeBase64ToAndroidBitmap(base64)?.asImageBitmap()
+
   fun deleteFilePath(path: String) {
-    runCatching { File(path).delete() }
+    if (path.isNotBlank()) {
+      runCatching { File(path).delete() }
+    }
   }
 
   private fun scaleDown(src: Bitmap, maxDim: Int): Bitmap {

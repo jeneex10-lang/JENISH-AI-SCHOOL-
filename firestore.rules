@@ -1,0 +1,290 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSchoolDoc(data) {
+      return data.schoolId == 'baravala_baval_pri';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          'email' in request.auth.token &&
+          request.auth.token.email == 'padayajenish@gmail.com' &&
+          'email_verified' in request.auth.token &&
+          request.auth.token.email_verified == true
+        )
+      );
+    }
+
+    function isClaimedTeacher() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/teacher_sessions/$(request.auth.uid)) &&
+        exists(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/teacher_sessions/$(request.auth.uid)).data.teacherDocId)) &&
+        ('claimedByUid' in get(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/teacher_sessions/$(request.auth.uid)).data.teacherDocId)).data) &&
+        get(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/teacher_sessions/$(request.auth.uid)).data.teacherDocId)).data.claimedByUid == request.auth.uid;
+    }
+
+    function isValidTeacher(data) {
+      return data.keys().hasAll(['schoolId', 'legacyId', 'username', 'assignedClass', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['schoolId', 'legacyId', 'username', 'assignedClass', 'customPassword', 'claimedByUid', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        isSchoolDoc(data) &&
+        data.legacyId is int && data.legacyId > 0 &&
+        data.username is string && data.username.size() >= 1 && data.username.size() <= 80 &&
+        data.assignedClass is int && data.assignedClass >= 0 && data.assignedClass <= 8 &&
+        (!('customPassword' in data) || (data.customPassword is string && data.customPassword.size() >= 4 && data.customPassword.size() <= 64)) &&
+        (!('claimedByUid' in data) || (data.claimedByUid is string && data.claimedByUid.size() >= 1 && data.claimedByUid.size() <= 128)) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTeacherSession(data) {
+      return data.keys().hasAll(['schoolId', 'teacherDocId', 'updatedAt']) &&
+        data.keys().hasOnly(['schoolId', 'teacherDocId', 'updatedAt']) &&
+        isSchoolDoc(data) &&
+        data.teacherDocId is string && data.teacherDocId.size() >= 1 && data.teacherDocId.size() <= 128 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll(['schoolId', 'legacyId', 'name', 'rollNo', 'classLevel', 'parentName', 'isPresentToday', 'attendanceHistoryCsv', 'lastAttendanceDate', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['schoolId', 'legacyId', 'name', 'rollNo', 'classLevel', 'parentName', 'isPresentToday', 'attendanceHistoryCsv', 'lastAttendanceDate', 'customPassword', 'claimedByUid', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        isSchoolDoc(data) &&
+        data.legacyId is int && data.legacyId > 0 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.rollNo is int && data.rollNo >= 1 && data.rollNo <= 9999 &&
+        data.classLevel is int && data.classLevel >= 0 && data.classLevel <= 8 &&
+        data.parentName is string && data.parentName.size() <= 100 &&
+        data.isPresentToday is bool &&
+        data.attendanceHistoryCsv is string && data.attendanceHistoryCsv.size() <= 5000 &&
+        data.lastAttendanceDate is string && data.lastAttendanceDate.size() <= 40 &&
+        (!('customPassword' in data) || (data.customPassword is string && data.customPassword.size() >= 4 && data.customPassword.size() <= 64)) &&
+        (!('claimedByUid' in data) || (data.claimedByUid is string && data.claimedByUid.size() >= 1 && data.claimedByUid.size() <= 128)) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMark(data) {
+      return data.keys().hasAll(['schoolId', 'legacyId', 'studentId', 'classLevel', 'examType', 'subject', 'marksObtained', 'maxMarks', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['schoolId', 'legacyId', 'studentId', 'classLevel', 'examType', 'subject', 'marksObtained', 'maxMarks', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        isSchoolDoc(data) &&
+        data.legacyId is int && data.legacyId > 0 &&
+        data.studentId is int && data.studentId > 0 &&
+        data.classLevel is int && data.classLevel >= 0 && data.classLevel <= 8 &&
+        data.examType is string && data.examType.size() >= 1 && data.examType.size() <= 30 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+        data.marksObtained is int && data.marksObtained >= 0 && data.marksObtained <= 1000 &&
+        data.maxMarks is int && data.maxMarks >= 1 && data.maxMarks <= 1000 &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMarkHistory(data) {
+      return data.keys().hasAll(['schoolId', 'legacyId', 'studentId', 'studentName', 'rollNo', 'classLevel', 'examType', 'subject', 'marksObtained', 'maxMarks', 'updatedBy', 'dateLabel', 'createdAtMillis', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['schoolId', 'legacyId', 'studentId', 'studentName', 'rollNo', 'classLevel', 'examType', 'subject', 'marksObtained', 'maxMarks', 'updatedBy', 'dateLabel', 'createdAtMillis', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        isSchoolDoc(data) &&
+        data.legacyId is int && data.legacyId > 0 &&
+        data.studentId is int && data.studentId > 0 &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+        data.rollNo is int && data.rollNo >= 1 && data.rollNo <= 9999 &&
+        data.classLevel is int && data.classLevel >= 0 && data.classLevel <= 8 &&
+        data.examType is string && data.examType.size() >= 1 && data.examType.size() <= 30 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+        data.marksObtained is int && data.marksObtained >= 0 && data.marksObtained <= 1000 &&
+        data.maxMarks is int && data.maxMarks >= 1 && data.maxMarks <= 1000 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 100 &&
+        data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 60 &&
+        data.createdAtMillis is int && data.createdAtMillis > 0 &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNotice(data) {
+      return data.keys().hasAll(['schoolId', 'legacyId', 'title', 'message', 'authorName', 'authorRole', 'category', 'createdAtMillis', 'dateLabel', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['schoolId', 'legacyId', 'title', 'message', 'targetClass', 'authorName', 'authorRole', 'category', 'createdAtMillis', 'dateLabel', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        isSchoolDoc(data) &&
+        data.legacyId is int && data.legacyId > 0 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
+        (!('targetClass' in data) || (data.targetClass is int && data.targetClass >= 0 && data.targetClass <= 8)) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.authorRole is string && data.authorRole.size() >= 1 && data.authorRole.size() <= 40 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.createdAtMillis is int && data.createdAtMillis > 0 &&
+        data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 60 &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSharedPhoto(data) {
+      return data.keys().hasAll(['schoolId', 'legacyId', 'title', 'caption', 'photoBase64', 'teacherName', 'dateLabel', 'createdAtMillis', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['schoolId', 'legacyId', 'title', 'caption', 'photoBase64', 'targetClass', 'teacherName', 'dateLabel', 'createdAtMillis', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        isSchoolDoc(data) &&
+        data.legacyId is int && data.legacyId > 0 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.caption is string && data.caption.size() <= 500 &&
+        data.photoBase64 is string && data.photoBase64.size() >= 1 && data.photoBase64.size() <= 600000 &&
+        (!('targetClass' in data) || (data.targetClass is int && data.targetClass >= 0 && data.targetClass <= 8)) &&
+        data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80 &&
+        data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 60 &&
+        data.createdAtMillis is int && data.createdAtMillis > 0 &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidParentAccount(data) {
+      return data.keys().hasAll(['schoolId', 'legacyId', 'username', 'customPassword', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['schoolId', 'legacyId', 'username', 'customPassword', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        isSchoolDoc(data) &&
+        data.legacyId is int && data.legacyId > 0 &&
+        data.username is string && data.username.size() >= 1 && data.username.size() <= 80 &&
+        data.customPassword is string && data.customPassword.size() >= 4 && data.customPassword.size() <= 64 &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    match /teacher_sessions/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if isSignedIn() &&
+        request.auth.uid == uid &&
+        isValidTeacherSession(request.resource.data) &&
+        exists(/databases/$(database)/documents/teachers/$(request.resource.data.teacherDocId)) &&
+        ('claimedByUid' in get(/databases/$(database)/documents/teachers/$(request.resource.data.teacherDocId)).data) &&
+        get(/databases/$(database)/documents/teachers/$(request.resource.data.teacherDocId)).data.claimedByUid == request.auth.uid;
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    match /teachers/{teacherId} {
+      allow get, list: if isSignedIn() && isSchoolDoc(resource.data);
+      allow create: if isSignedIn() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        isValidTeacher(request.resource.data);
+      allow update: if isSignedIn() &&
+        isValidTeacher(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.schoolId == resource.data.schoolId &&
+        (
+          (
+            (resource.data.createdByUid == request.auth.uid || isAdmin()) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username', 'assignedClass', 'customPassword', 'claimedByUid', 'updatedAt'])
+          ) ||
+          (
+            !('customPassword' in resource.data) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customPassword', 'claimedByUid', 'updatedAt']) &&
+            request.resource.data.claimedByUid == request.auth.uid
+          ) ||
+          (
+            ('claimedByUid' in resource.data) &&
+            resource.data.claimedByUid == request.auth.uid &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customPassword', 'updatedAt'])
+          )
+        );
+      allow delete: if isSignedIn() && (resource.data.createdByUid == request.auth.uid || isAdmin());
+    }
+
+    match /students/{studentId} {
+      allow get, list: if isSignedIn() && isSchoolDoc(resource.data);
+      allow create: if isSignedIn() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        isValidStudent(request.resource.data);
+      allow update: if isSignedIn() &&
+        isValidStudent(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.schoolId == resource.data.schoolId &&
+        (
+          (
+            (resource.data.createdByUid == request.auth.uid || isAdmin() || isClaimedTeacher()) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'rollNo', 'classLevel', 'parentName', 'isPresentToday', 'attendanceHistoryCsv', 'lastAttendanceDate', 'customPassword', 'claimedByUid', 'updatedAt'])
+          ) ||
+          (
+            !('customPassword' in resource.data) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customPassword', 'claimedByUid', 'updatedAt']) &&
+            request.resource.data.claimedByUid == request.auth.uid
+          )
+        );
+      allow delete: if isSignedIn() && (resource.data.createdByUid == request.auth.uid || isAdmin() || isClaimedTeacher());
+    }
+
+    match /marks/{markId} {
+      allow get, list: if isSignedIn() && isSchoolDoc(resource.data);
+      allow create: if isSignedIn() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        isValidMark(request.resource.data);
+      allow update: if isSignedIn() &&
+        isValidMark(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.schoolId == resource.data.schoolId &&
+        (resource.data.createdByUid == request.auth.uid || isAdmin() || isClaimedTeacher()) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['marksObtained', 'maxMarks', 'updatedAt']);
+      allow delete: if isSignedIn() && (resource.data.createdByUid == request.auth.uid || isAdmin() || isClaimedTeacher());
+    }
+
+    match /mark_history/{historyId} {
+      allow get, list: if isSignedIn() && isSchoolDoc(resource.data);
+      allow create: if isSignedIn() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        isValidMarkHistory(request.resource.data);
+      allow update: if false;
+      allow delete: if isSignedIn() && (resource.data.createdByUid == request.auth.uid || isAdmin() || isClaimedTeacher());
+    }
+
+    match /notices/{noticeId} {
+      allow get, list: if isSignedIn() && isSchoolDoc(resource.data);
+      allow create: if isSignedIn() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        isValidNotice(request.resource.data);
+      allow update: if false;
+      allow delete: if isSignedIn() && (resource.data.createdByUid == request.auth.uid || isAdmin() || isClaimedTeacher());
+    }
+
+    match /shared_photos/{photoId} {
+      allow get, list: if isSignedIn() && isSchoolDoc(resource.data);
+      allow create: if isSignedIn() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        isValidSharedPhoto(request.resource.data);
+      allow update: if false;
+      allow delete: if isSignedIn() && (resource.data.createdByUid == request.auth.uid || isAdmin() || isClaimedTeacher());
+    }
+
+    match /parent_accounts/{accountId} {
+      allow get, list: if isSignedIn() && isSchoolDoc(resource.data);
+      allow create: if isSignedIn() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        isValidParentAccount(request.resource.data);
+      allow update: if isSignedIn() &&
+        isValidParentAccount(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.schoolId == resource.data.schoolId &&
+        (resource.data.createdByUid == request.auth.uid || isAdmin()) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customPassword', 'updatedAt']);
+      allow delete: if isSignedIn() && (resource.data.createdByUid == request.auth.uid || isAdmin());
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

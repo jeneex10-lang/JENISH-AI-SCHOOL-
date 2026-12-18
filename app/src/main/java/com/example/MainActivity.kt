@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -80,6 +81,7 @@ import com.example.ui.components.SchoolFooterBar
 import com.example.ui.components.SchoolTopHeader
 import com.example.ui.screens.AdminPortalScreen
 import com.example.ui.screens.AdminSection
+import com.example.ui.screens.GoogleSignInGateScreen
 import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.ParentPortalScreen
 import com.example.ui.screens.StudentPortalScreen
@@ -112,6 +114,11 @@ private data class NavDestination(
 @Composable
 fun BaravalaSchoolApp(viewModel: SchoolViewModel) {
   val context = LocalContext.current
+  val googleUser by viewModel.googleUser.collectAsStateWithLifecycle()
+  val googleAuthBusy by viewModel.googleAuthBusy.collectAsStateWithLifecycle()
+  val googleAuthError by viewModel.googleAuthError.collectAsStateWithLifecycle()
+  val isSyncingCloud by viewModel.isSyncingCloud.collectAsStateWithLifecycle()
+
   val session by viewModel.session.collectAsStateWithLifecycle()
   val pendingPasswordSetup by viewModel.pendingPasswordSetup.collectAsStateWithLifecycle()
   val loginError by viewModel.loginError.collectAsStateWithLifecycle()
@@ -156,6 +163,7 @@ fun BaravalaSchoolApp(viewModel: SchoolViewModel) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsEnabled) {
       notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
+    viewModel.attemptAutoSignIn(context)
   }
 
   LaunchedEffect(statusBanner) {
@@ -166,35 +174,50 @@ fun BaravalaSchoolApp(viewModel: SchoolViewModel) {
   }
 
   Box(modifier = Modifier.fillMaxSize()) {
-    val activeSession = session
-    if (activeSession == null) {
-      LoginScreen(
-        loginError = loginError,
-        pendingPasswordSetup = pendingPasswordSetup,
-        passwordSetupError = passwordSetupError,
-        onClearError = viewModel::clearLoginError,
-        onClearPasswordSetupError = viewModel::clearPasswordSetupError,
-        onLogin = { username, password, role, selectedClass ->
-          viewModel.login(username, password, role, selectedClass)
-        },
-        onCompletePasswordSetup = viewModel::completePasswordSetup,
-        onCancelPasswordSetup = viewModel::cancelPasswordSetup,
+    val currentGoogleUser = googleUser
+    if (currentGoogleUser == null) {
+      GoogleSignInGateScreen(
+        isLoading = googleAuthBusy,
+        errorMessage = googleAuthError,
+        onSignInClick = { viewModel.signInWithGoogle(context) },
+        onClearError = viewModel::clearGoogleAuthError,
       )
     } else {
-      AuthenticatedShell(
-        session = activeSession,
-        statusBanner = statusBanner,
-        profilePhoto = profilePhoto,
-        allStudents = allStudents,
-        allTeachers = allTeachers,
-        allMarks = allMarks,
-        allMarkHistory = allMarkHistory,
-        allNotices = allNotices,
-        allSharedPhotos = allSharedPhotos,
-        verifiedParentChildId = verifiedParentChildId,
-        parentChildError = parentChildError,
-        viewModel = viewModel,
-      )
+      key(currentGoogleUser.uid) {
+        val activeSession = session
+        if (activeSession == null) {
+          LoginScreen(
+            googleEmail = currentGoogleUser.email,
+            isSyncingCloud = isSyncingCloud,
+            loginError = loginError,
+            pendingPasswordSetup = pendingPasswordSetup,
+            passwordSetupError = passwordSetupError,
+            onClearError = viewModel::clearLoginError,
+            onClearPasswordSetupError = viewModel::clearPasswordSetupError,
+            onLogin = { username, password, role, selectedClass ->
+              viewModel.login(username, password, role, selectedClass)
+            },
+            onCompletePasswordSetup = viewModel::completePasswordSetup,
+            onCancelPasswordSetup = viewModel::cancelPasswordSetup,
+            onSwitchGoogleAccount = { viewModel.signOutGoogle(context) },
+          )
+        } else {
+          AuthenticatedShell(
+            session = activeSession,
+            statusBanner = statusBanner,
+            profilePhoto = profilePhoto,
+            allStudents = allStudents,
+            allTeachers = allTeachers,
+            allMarks = allMarks,
+            allMarkHistory = allMarkHistory,
+            allNotices = allNotices,
+            allSharedPhotos = allSharedPhotos,
+            verifiedParentChildId = verifiedParentChildId,
+            parentChildError = parentChildError,
+            viewModel = viewModel,
+          )
+        }
+      }
     }
 
     if (!notificationsEnabled && !dismissedNotificationBanner) {

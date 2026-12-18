@@ -1200,8 +1200,12 @@ fun SharedPhotoCard(
   modifier: Modifier = Modifier,
 ) {
   val bitmap by
-    produceState<ImageBitmap?>(initialValue = null, key1 = photo.filePath) {
-      value = withContext(Dispatchers.IO) { ProfilePhotoStore.loadImageBitmapFromPath(photo.filePath) }
+    produceState<ImageBitmap?>(initialValue = null, key1 = photo.filePath, key2 = photo.photoBase64) {
+      value =
+        withContext(Dispatchers.IO) {
+          ProfilePhotoStore.loadImageBitmapFromPath(photo.filePath)
+            ?: ProfilePhotoStore.decodeBase64ToImageBitmap(photo.photoBase64)
+        }
     }
 
   Card(

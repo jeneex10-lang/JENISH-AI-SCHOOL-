@@ -1,46 +1,102 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AcademicUtils
 import com.example.data.ExamType
+import com.example.data.FirestoreSchoolRepository
+import com.example.data.GoogleAuthManager
+import com.example.data.GoogleAuthResult
 import com.example.data.MarkEntity
 import com.example.data.MarkHistoryEntity
 import com.example.data.NoticeEntity
 import com.example.data.PendingPasswordSetup
 import com.example.data.ProfilePhotoStore
 import com.example.data.SchoolConstants
-import com.example.data.SchoolDatabase
 import com.example.data.SchoolNotificationHelper
-import com.example.data.SchoolRepository
 import com.example.data.SessionStore
 import com.example.data.SharedPhotoEntity
 import com.example.data.StudentEntity
 import com.example.data.TeacherEntity
 import com.example.data.UserRole
 import com.example.data.UserSession
+import com.google.firebase.auth.FirebaseUser
+import java.util.Collections
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SchoolViewModel(application: Application) : AndroidViewModel(application) {
-  private val repository: SchoolRepository
+  private val repository = FirestoreSchoolRepository(application)
 
-  val allStudents: StateFlow<List<StudentEntity>>
-  val allMarks: StateFlow<List<MarkEntity>>
-  val allMarkHistory: StateFlow<List<MarkHistoryEntity>>
-  val allNotices: StateFlow<List<NoticeEntity>>
-  val allSharedPhotos: StateFlow<List<SharedPhotoEntity>>
-  val allTeachers: StateFlow<List<TeacherEntity>>
+  val googleUser: StateFlow<FirebaseUser?> = GoogleAuthManager.authStateFlow
+
+  private val _googleAuthBusy = MutableStateFlow(false)
+  val googleAuthBusy: StateFlow<Boolean> = _googleAuthBusy.asStateFlow()
+
+  private val _googleAuthError = MutableStateFlow<String?>(null)
+  val googleAuthError: StateFlow<String?> = _googleAuthError.asStateFlow()
+
+  private val _isSyncingCloud = MutableStateFlow(false)
+  val isSyncingCloud: StateFlow<Boolean> = _isSyncingCloud.asStateFlow()
+
+  val allStudents: StateFlow<List<StudentEntity>> =
+    googleUser
+      .flatMapLatest { user ->
+        if (user == null) flowOf(emptyList()) else repository.allStudents.catch { emit(emptyList()) }
+      }
+      .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+  val allMarks: StateFlow<List<MarkEntity>> =
+    googleUser
+      .flatMapLatest { user ->
+        if (user == null) flowOf(emptyList()) else repository.allMarks.catch { emit(emptyList()) }
+      }
+      .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+  val allMarkHistory: StateFlow<List<MarkHistoryEntity>> =
+    googleUser
+      .flatMapLatest { user ->
+        if (user == null) flowOf(emptyList()) else repository.allMarkHistory.catch { emit(emptyList()) }
+      }
+      .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+  val allNotices: StateFlow<List<NoticeEntity>> =
+    googleUser
+      .flatMapLatest { user ->
+        if (user == null) flowOf(emptyList()) else repository.allNotices.catch { emit(emptyList()) }
+      }
+      .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+  val allSharedPhotos: StateFlow<List<SharedPhotoEntity>> =
+    googleUser
+      .flatMapLatest { user ->
+        if (user == null) flowOf(emptyList()) else repository.allSharedPhotos.catch { emit(emptyList()) }
+      }
+      .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+  val allTeachers: StateFlow<List<TeacherEntity>> =
+    googleUser
+      .flatMapLatest { user ->
+        if (user == null) flowOf(emptyList()) else repository.allTeachers.catch { emit(emptyList()) }
+      }
+      .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
   private val _session = MutableStateFlow<UserSession?>(null)
   val session: StateFlow<UserSession?> = _session.asStateFlow()
@@ -66,50 +122,14 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
   private val _parentChildError = MutableStateFlow<String?>(null)
   val parentChildError: StateFlow<String?> = _parentChildError.asStateFlow()
 
+  private val locallyPublishedNoticeTimes = Collections.synchronizedSet(mutableSetOf<Long>())
+  private val locallyPublishedPhotoTimes = Collections.synchronizedSet(mutableSetOf<Long>())
+  private var autoSignInAttempted = false
+
   init {
-    val dao = SchoolDatabase.getDatabase(application).schoolDao()
-    repository = SchoolRepository(dao)
-
-    allStudents =
-      repository.allStudents.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList(),
-      )
-    allMarks =
-      repository.allMarks.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList(),
-      )
-    allMarkHistory =
-      repository.allMarkHistory.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList(),
-      )
-    allNotices =
-      repository.allNotices.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList(),
-      )
-    allSharedPhotos =
-      repository.allSharedPhotos.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList(),
-      )
-    allTeachers =
-      repository.allTeachers.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList(),
-      )
-
     SchoolNotificationHelper.ensureChannel(application)
 
-    // Restore persistent session across app restarts
+    // Restore persistent portal session across app restarts
     val savedSession = SessionStore.loadSession(application)
     if (savedSession != null) {
       _session.value = savedSession
@@ -126,44 +146,193 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
       }
     }
 
+    // Seed default teacher and validate active session once Google Auth succeeds
     viewModelScope.launch {
-      ensureInitialSeed()
-      if (savedSession != null) {
-        when (savedSession.role) {
-          UserRole.STUDENT -> {
-            val students = repository.allStudents.first()
-            val exists =
-              students.any {
-                it.classLevel == savedSession.selectedClass &&
-                  it.name.trim().equals(savedSession.username.trim(), ignoreCase = true)
-              }
-            if (!exists) {
-              logout()
+      googleUser.collectLatest { user ->
+        if (user == null) {
+          _isSyncingCloud.value = false
+          return@collectLatest
+        }
+        _isSyncingCloud.value = true
+        ensureInitialSeed()
+        val teachers = repository.allTeachers.first()
+        val students = repository.allStudents.first()
+        _isSyncingCloud.value = false
+
+        val activeSaved = _session.value
+        if (activeSaved != null) {
+          when (activeSaved.role) {
+            UserRole.STUDENT -> {
+              val exists =
+                students.any {
+                  it.classLevel == activeSaved.selectedClass &&
+                    it.name.trim().equals(activeSaved.username.trim(), ignoreCase = true)
+                }
+              if (!exists) logout()
             }
-          }
-          UserRole.TEACHER -> {
-            val teachers = repository.allTeachers.first()
-            val exists =
-              teachers.any {
-                it.username.trim().equals(savedSession.username.trim(), ignoreCase = true)
+            UserRole.TEACHER -> {
+              val teacher =
+                teachers.firstOrNull {
+                  it.username.trim().equals(activeSaved.username.trim(), ignoreCase = true)
+                }
+              if (teacher == null) {
+                logout()
+              } else {
+                repository.bindTeacherSessionIfClaimed(teacher)
               }
-            if (!exists) {
-              logout()
             }
-          }
-          UserRole.PARENT -> {
-            val childId = _verifiedParentChildId.value
-            if (childId != null) {
-              val students = repository.allStudents.first()
-              if (students.none { it.id == childId }) {
+            UserRole.PARENT -> {
+              val childId = _verifiedParentChildId.value
+              if (childId != null && students.none { it.id == childId }) {
                 clearVerifiedParentChild()
               }
             }
+            UserRole.ADMIN -> Unit
           }
-          UserRole.ADMIN -> Unit
         }
       }
     }
+
+    // Cross-device real-time Notice notifications for all connected mobile devices
+    viewModelScope.launch {
+      var baselineEstablished = SessionStore.loadLastNotifiedNoticeMillis(application) > 0L
+      allNotices.collect { notices ->
+        if (googleUser.value == null || notices.isEmpty()) return@collect
+        val maxMillis = notices.maxOfOrNull { it.createdAtMillis } ?: 0L
+        if (!baselineEstablished) {
+          if (maxMillis > 0L) {
+            SessionStore.saveLastNotifiedNoticeMillis(application, maxMillis)
+          }
+          baselineEstablished = true
+          return@collect
+        }
+
+        val lastNotified = SessionStore.loadLastNotifiedNoticeMillis(application)
+        val freshNotices =
+          notices
+            .filter {
+              it.createdAtMillis > lastNotified &&
+                !locallyPublishedNoticeTimes.contains(it.createdAtMillis)
+            }
+            .sortedBy { it.createdAtMillis }
+
+        if (freshNotices.isNotEmpty()) {
+          val activeSession = _session.value
+          freshNotices.forEach { notice ->
+            val relevantToUser =
+              activeSession == null ||
+                activeSession.role != UserRole.STUDENT ||
+                notice.targetClass == null ||
+                notice.targetClass == activeSession.selectedClass
+            if (relevantToUser) {
+              val audience =
+                if (notice.targetClass == null) "All School"
+                else SchoolConstants.classDisplayName(notice.targetClass)
+              SchoolNotificationHelper.showUpdateNotification(
+                context = application,
+                title = "Notice: ${notice.title}",
+                message = "$audience • ${notice.message}",
+              )
+            }
+          }
+          SessionStore.saveLastNotifiedNoticeMillis(
+            application,
+            maxOf(lastNotified, freshNotices.maxOf { it.createdAtMillis }),
+          )
+        } else if (maxMillis > lastNotified) {
+          SessionStore.saveLastNotifiedNoticeMillis(application, maxMillis)
+        }
+      }
+    }
+
+    // Cross-device real-time Shared Photo notifications for all connected mobile devices
+    viewModelScope.launch {
+      var baselineEstablished = SessionStore.loadLastNotifiedPhotoMillis(application) > 0L
+      allSharedPhotos.collect { photos ->
+        if (googleUser.value == null || photos.isEmpty()) return@collect
+        val maxMillis = photos.maxOfOrNull { it.createdAtMillis } ?: 0L
+        if (!baselineEstablished) {
+          if (maxMillis > 0L) {
+            SessionStore.saveLastNotifiedPhotoMillis(application, maxMillis)
+          }
+          baselineEstablished = true
+          return@collect
+        }
+
+        val lastNotified = SessionStore.loadLastNotifiedPhotoMillis(application)
+        val freshPhotos =
+          photos
+            .filter {
+              it.createdAtMillis > lastNotified &&
+                !locallyPublishedPhotoTimes.contains(it.createdAtMillis)
+            }
+            .sortedBy { it.createdAtMillis }
+
+        if (freshPhotos.isNotEmpty()) {
+          val activeSession = _session.value
+          freshPhotos.forEach { photo ->
+            val relevantToUser =
+              activeSession == null ||
+                activeSession.role != UserRole.STUDENT ||
+                photo.targetClass == null ||
+                photo.targetClass == activeSession.selectedClass
+            if (relevantToUser) {
+              val audience =
+                if (photo.targetClass == null) "All School"
+                else SchoolConstants.classDisplayName(photo.targetClass)
+              SchoolNotificationHelper.showPhotoNotification(
+                context = application,
+                title = "Photo Shared: ${photo.title}",
+                message = "Shared with $audience by ${photo.teacherName}",
+                filePath = photo.filePath.takeIf { it.isNotBlank() },
+                photoBase64 = photo.photoBase64,
+              )
+            }
+          }
+          SessionStore.saveLastNotifiedPhotoMillis(
+            application,
+            maxOf(lastNotified, freshPhotos.maxOf { it.createdAtMillis }),
+          )
+        } else if (maxMillis > lastNotified) {
+          SessionStore.saveLastNotifiedPhotoMillis(application, maxMillis)
+        }
+      }
+    }
+  }
+
+  fun attemptAutoSignIn(context: Context) {
+    if (autoSignInAttempted || googleUser.value != null) return
+    autoSignInAttempted = true
+    viewModelScope.launch {
+      _googleAuthBusy.value = true
+      GoogleAuthManager.attemptAutoSignIn(context)
+      _googleAuthBusy.value = false
+    }
+  }
+
+  fun signInWithGoogle(context: Context) {
+    if (_googleAuthBusy.value) return
+    viewModelScope.launch {
+      _googleAuthBusy.value = true
+      _googleAuthError.value = null
+      when (val result = GoogleAuthManager.signInWithGoogle(context)) {
+        is GoogleAuthResult.Success -> _googleAuthError.value = null
+        GoogleAuthResult.Cancelled -> Unit
+        is GoogleAuthResult.Error -> _googleAuthError.value = result.message
+      }
+      _googleAuthBusy.value = false
+    }
+  }
+
+  fun signOutGoogle(context: Context) {
+    viewModelScope.launch {
+      logout()
+      GoogleAuthManager.signOut(context)
+    }
+  }
+
+  fun clearGoogleAuthError() {
+    _googleAuthError.value = null
   }
 
   private suspend fun ensureInitialSeed() {
@@ -191,6 +360,10 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun login(username: String, password: String, role: UserRole, selectedClass: Int?) {
+    if (googleUser.value == null) {
+      _loginError.value = "Please sign in with Google first to sync with school cloud."
+      return
+    }
     val trimmedName = username.trim()
     if (trimmedName.isEmpty()) {
       _loginError.value = "Please enter your username to continue."
@@ -231,6 +404,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                 "Invalid password! Enter the personal password created for ${teacher.username}."
               return@launch
             }
+            repository.bindTeacherSessionIfClaimed(teacher)
             completeSessionLogin(
               UserSession(
                 username = teacher.username,
@@ -356,19 +530,26 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     viewModelScope.launch {
-      when (pending.role) {
-        UserRole.STUDENT -> {
-          val id = pending.entityId ?: return@launch
-          repository.setStudentCustomPassword(id, trimmedNew)
+      val saved =
+        when (pending.role) {
+          UserRole.STUDENT -> {
+            val student = allStudents.value.firstOrNull { it.id == pending.entityId }
+            if (student == null) false
+            else repository.setStudentCustomPassword(student, trimmedNew)
+          }
+          UserRole.TEACHER -> {
+            val teacher = allTeachers.value.firstOrNull { it.id == pending.entityId }
+            if (teacher == null) false
+            else repository.setTeacherCustomPassword(teacher, trimmedNew)
+          }
+          UserRole.PARENT -> {
+            repository.setParentCustomPassword(pending.username, trimmedNew)
+          }
+          UserRole.ADMIN -> true
         }
-        UserRole.TEACHER -> {
-          val id = pending.entityId ?: return@launch
-          repository.setTeacherCustomPassword(id, trimmedNew)
-        }
-        UserRole.PARENT -> {
-          repository.setParentCustomPassword(pending.username, trimmedNew)
-        }
-        UserRole.ADMIN -> Unit
+      if (!saved) {
+        _passwordSetupError.value = "Could not save password to cloud. Please check connection and retry."
+        return@launch
       }
       _passwordSetupError.value = null
       _pendingPasswordSetup.value = null
@@ -379,7 +560,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
           selectedClass = pending.selectedClass,
         )
       )
-      _statusBanner.value = "Personal password created! Only your new password can access this account."
+      _statusBanner.value = "Personal password created & synced! Only your new password can access this account."
     }
   }
 
@@ -517,9 +698,13 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         _statusBanner.value = "Teacher \"$trimmed\" already exists."
         return@launch
       }
-      repository.addTeacher(trimmed, assignedClass)
+      val added = repository.addTeacher(trimmed, assignedClass)
       _statusBanner.value =
-        "Added Teacher \"$trimmed\" (${SchoolConstants.classDisplayName(assignedClass)})"
+        if (added != null) {
+          "Added Teacher \"$trimmed\" (${SchoolConstants.classDisplayName(assignedClass)}) & synced to cloud!"
+        } else {
+          "Could not add teacher. Please check network connection."
+        }
     }
   }
 
@@ -527,8 +712,9 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     val active = _session.value ?: return
     if (active.role != UserRole.ADMIN) return
     viewModelScope.launch {
-      repository.deleteTeacher(teacher.id)
-      _statusBanner.value = "Removed Teacher ${teacher.username}."
+      val deleted = repository.deleteTeacher(teacher)
+      _statusBanner.value =
+        if (deleted) "Removed Teacher ${teacher.username}." else "Could not remove teacher."
     }
   }
 
@@ -543,19 +729,27 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch {
       val classRoster = allStudents.value.filter { it.classLevel == classLevel }
       val created = repository.addStudent(trimmed, classLevel, parentName, classRoster)
-      _statusBanner.value =
-        "Added ${created.name} (${SchoolConstants.classDisplayName(classLevel)}, Roll ${created.rollNo})"
-      onAdded?.invoke(created)
+      if (created != null) {
+        _statusBanner.value =
+          "Added ${created.name} (${SchoolConstants.classDisplayName(classLevel)}, Roll ${created.rollNo}) & synced!"
+        onAdded?.invoke(created)
+      } else {
+        _statusBanner.value = "Could not add student to cloud. Please retry."
+      }
     }
   }
 
   fun deleteStudent(student: StudentEntity) {
     viewModelScope.launch {
-      repository.deleteStudent(student.id)
-      if (_verifiedParentChildId.value == student.id) {
-        clearVerifiedParentChild()
+      val deleted = repository.deleteStudent(student)
+      if (deleted) {
+        if (_verifiedParentChildId.value == student.id) {
+          clearVerifiedParentChild()
+        }
+        _statusBanner.value = "Removed ${student.name}."
+      } else {
+        _statusBanner.value = "Only the Teacher who added ${student.name} or Admin can remove them."
       }
-      _statusBanner.value = "Removed ${student.name}."
     }
   }
 
@@ -592,17 +786,24 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
               marksObtained = rawScore.coerceIn(0, maxMarks),
               maxMarks = maxMarks,
               updatedAtMillis = now,
+              docId = existing?.docId.orEmpty(),
+              createdByUid = existing?.createdByUid.orEmpty(),
             )
           )
         }
       }
-      repository.saveMarks(
-        marksToSave = marksToSave,
-        students = allStudents.value,
-        updatedBy = "${active.username} (${active.role.shortLabel})",
-      )
+      val saved =
+        repository.saveMarks(
+          marksToSave = marksToSave,
+          students = allStudents.value,
+          updatedBy = "${active.username} (${active.role.shortLabel})",
+        )
       _statusBanner.value =
-        "Saved ${examType.label} marks for ${SchoolConstants.classDisplayName(classLevel)} — synced to all portals & Mark History!"
+        if (saved) {
+          "Saved ${examType.label} marks for ${SchoolConstants.classDisplayName(classLevel)} — synced across all devices!"
+        } else {
+          "Could not save marks to cloud. Verify permissions or connection."
+        }
     }
   }
 
@@ -629,9 +830,13 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             lastAttendanceDate = todayDate,
           )
         }
-      repository.saveAttendance(updates)
+      val saved = repository.saveAttendance(updates)
       _statusBanner.value =
-        "Attendance saved for ${SchoolConstants.classDisplayName(classLevel)} ($todayDate) — ${updates.count { it.isPresentToday }}/${updates.size} Present"
+        if (saved) {
+          "Attendance saved for ${SchoolConstants.classDisplayName(classLevel)} ($todayDate) — ${updates.count { it.isPresentToday }}/${updates.size} Present"
+        } else {
+          "Could not save attendance to cloud. Please check permissions or connection."
+        }
     }
   }
 
@@ -640,14 +845,24 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     if (activeSession.role != UserRole.TEACHER && activeSession.role != UserRole.ADMIN) return
     if (title.isBlank() || message.isBlank()) return
     viewModelScope.launch {
-      repository.publishNotice(
-        title = title,
-        message = message,
-        targetClass = targetClass,
-        authorName = activeSession.username,
-        authorRole = if (activeSession.role == UserRole.ADMIN) "Admin" else "Teacher",
-        category = category,
-      )
+      val createdAtMillis = System.currentTimeMillis()
+      locallyPublishedNoticeTimes.add(createdAtMillis)
+      val published =
+        repository.publishNotice(
+          title = title,
+          message = message,
+          targetClass = targetClass,
+          authorName = activeSession.username,
+          authorRole = if (activeSession.role == UserRole.ADMIN) "Admin" else "Teacher",
+          category = category,
+          createdAtMillis = createdAtMillis,
+        )
+      if (!published) {
+        locallyPublishedNoticeTimes.remove(createdAtMillis)
+        _statusBanner.value = "Could not publish announcement to cloud. Please retry."
+        return@launch
+      }
+      SessionStore.saveLastNotifiedNoticeMillis(getApplication(), createdAtMillis)
       val audience =
         if (targetClass == null) "All School (Balvatika & Classes 1–8)"
         else SchoolConstants.classDisplayName(targetClass)
@@ -658,20 +873,16 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
           message = "$audience — ${message.trim()}",
         )
       _statusBanner.value =
-        if (targetClass == null) {
-          if (notified) "All-School announcement published & mobile notification sent!"
-          else "All-School announcement published! (Turn on notifications to alert phone)"
-        } else {
-          if (notified) "Announcement published to ${SchoolConstants.classDisplayName(targetClass)} & notification sent!"
-          else "Announcement published to ${SchoolConstants.classDisplayName(targetClass)}!"
-        }
+        if (notified) "Announcement sent to all devices & notification triggered!"
+        else "Announcement synced to all devices! (Turn on notifications to alert phone)"
     }
   }
 
   fun deleteNotice(noticeId: Int) {
+    val target = allNotices.value.firstOrNull { it.id == noticeId } ?: return
     viewModelScope.launch {
-      repository.deleteNotice(noticeId)
-      _statusBanner.value = "Notice removed."
+      val deleted = repository.deleteNotice(target)
+      _statusBanner.value = if (deleted) "Notice removed." else "Could not remove notice."
     }
   }
 
@@ -679,21 +890,33 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     val activeSession = _session.value ?: return
     if (activeSession.role != UserRole.TEACHER) return
     viewModelScope.launch {
-      val savedPath =
+      val encoded =
         withContext(Dispatchers.IO) {
-          ProfilePhotoStore.saveSharedPhotoFromUri(getApplication(), uri)
+          ProfilePhotoStore.encodeSharedPhotoFromUri(getApplication(), uri)
         }
-      if (savedPath == null) {
-        _statusBanner.value = "Could not load selected photo."
+      if (encoded == null) {
+        _statusBanner.value = "Could not process selected photo."
         return@launch
       }
-      repository.addSharedPhoto(
-        title = title,
-        caption = caption,
-        filePath = savedPath,
-        targetClass = targetClass,
-        teacherName = activeSession.username,
-      )
+      val (localPath, photoBase64) = encoded
+      val createdAtMillis = System.currentTimeMillis()
+      locallyPublishedPhotoTimes.add(createdAtMillis)
+
+      val shared =
+        repository.addSharedPhoto(
+          title = title,
+          caption = caption,
+          photoBase64 = photoBase64,
+          targetClass = targetClass,
+          teacherName = activeSession.username,
+          createdAtMillis = createdAtMillis,
+        )
+      if (!shared) {
+        locallyPublishedPhotoTimes.remove(createdAtMillis)
+        _statusBanner.value = "Could not upload photo to cloud. Please retry."
+        return@launch
+      }
+      SessionStore.saveLastNotifiedPhotoMillis(getApplication(), createdAtMillis)
       val audience =
         if (targetClass == null) "All School"
         else SchoolConstants.classDisplayName(targetClass)
@@ -702,16 +925,12 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
           context = getApplication(),
           title = "Photo Shared: ${title.trim().ifBlank { "Class Photo" }}",
           message = "Shared with $audience by ${activeSession.username}",
-          filePath = savedPath,
+          filePath = localPath,
+          photoBase64 = photoBase64,
         )
       _statusBanner.value =
-        if (targetClass == null) {
-          if (notified) "Photo shared with All School & mobile notification sent!"
-          else "Photo shared with All School (Students & Parents)!"
-        } else {
-          if (notified) "Photo shared with ${SchoolConstants.classDisplayName(targetClass)} & notification sent!"
-          else "Photo shared with ${SchoolConstants.classDisplayName(targetClass)} Students & Parents!"
-        }
+        if (notified) "Photo shared across all devices & mobile notification sent!"
+        else "Photo shared across all devices!"
     }
   }
 
@@ -720,8 +939,8 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     if (activeSession.role != UserRole.TEACHER) return
     viewModelScope.launch {
       withContext(Dispatchers.IO) { ProfilePhotoStore.deleteFilePath(photo.filePath) }
-      repository.deleteSharedPhoto(photo.id)
-      _statusBanner.value = "Shared photo removed."
+      val deleted = repository.deleteSharedPhoto(photo)
+      _statusBanner.value = if (deleted) "Shared photo removed." else "Could not remove photo."
     }
   }
 }

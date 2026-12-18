@@ -1,0 +1,11 @@
+{
+  "firestore": {
+    "database": "ai-studio-android-baravala-280baea8-d102-49c5-9df8-074b2879beb6",
+    "rules": "firestore.rules"
+  },
+  "emulators": {
+    "firestore": {
+      "port": 8085
+    }
+  }
+}

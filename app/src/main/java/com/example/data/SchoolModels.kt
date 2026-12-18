@@ -28,6 +28,7 @@ enum class ExamType(
 }
 
 object SchoolConstants {
+  const val SCHOOL_ID = "baravala_baval_pri"
   const val APP_TITLE = "BARAVALA AI SCHOOL"
   const val SCHOOL_NAME = "BARAVALA BAVAL PRI SCHOOL"
   const val CREDIT_BADGE = "MADE JENI\$H"

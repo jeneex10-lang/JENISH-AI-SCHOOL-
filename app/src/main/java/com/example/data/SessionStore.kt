@@ -54,6 +54,8 @@ object SessionStore {
 
   private const val APP_FLAGS_PREFS = "baravala_app_flags_v5"
   private const val KEY_INITIAL_TEACHER_SEEDED = "initial_teacher_seeded_v5"
+  private const val KEY_LAST_NOTICE_MILLIS = "last_notified_notice_millis"
+  private const val KEY_LAST_PHOTO_MILLIS = "last_notified_photo_millis"
 
   fun isInitialTeacherSeeded(context: Context): Boolean =
     context
@@ -65,6 +67,28 @@ object SessionStore {
       .getSharedPreferences(APP_FLAGS_PREFS, Context.MODE_PRIVATE)
       .edit()
       .putBoolean(KEY_INITIAL_TEACHER_SEEDED, true)
+      .apply()
+  }
+
+  fun loadLastNotifiedNoticeMillis(context: Context): Long =
+    context.getSharedPreferences(APP_FLAGS_PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_NOTICE_MILLIS, 0L)
+
+  fun saveLastNotifiedNoticeMillis(context: Context, millis: Long) {
+    context
+      .getSharedPreferences(APP_FLAGS_PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putLong(KEY_LAST_NOTICE_MILLIS, millis)
+      .apply()
+  }
+
+  fun loadLastNotifiedPhotoMillis(context: Context): Long =
+    context.getSharedPreferences(APP_FLAGS_PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_PHOTO_MILLIS, 0L)
+
+  fun saveLastNotifiedPhotoMillis(context: Context, millis: Long) {
+    context
+      .getSharedPreferences(APP_FLAGS_PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putLong(KEY_LAST_PHOTO_MILLIS, millis)
       .apply()
   }
 }
