@@ -10,11 +10,11 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -48,23 +48,40 @@ tailrec fun Context?.findActivity(): Activity? =
 object GoogleAuthManager {
   private val authScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+  fun isFirebaseConfigured(context: Context): Boolean =
+    FirebaseApp.getApps(context).isNotEmpty() && resolveWebClientId(context) != null
+
+  private fun resolveWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    return if (resId != 0) context.getString(resId).takeIf { it.isNotBlank() } else null
+  }
+
+  private fun authOrNull(): FirebaseAuth? = runCatching { Firebase.auth }.getOrNull()
+
   val authStateFlow: StateFlow<FirebaseUser?> =
     callbackFlow {
-        val listener = FirebaseAuth.AuthStateListener { firebaseAuth -> trySend(firebaseAuth.currentUser) }
-        Firebase.auth.addAuthStateListener(listener)
-        trySend(Firebase.auth.currentUser)
-        awaitClose { Firebase.auth.removeAuthStateListener(listener) }
+        val firebaseAuth = authOrNull()
+        if (firebaseAuth == null) {
+          trySend(null)
+          awaitClose {}
+          return@callbackFlow
+        }
+        val listener = FirebaseAuth.AuthStateListener { auth -> trySend(auth.currentUser) }
+        firebaseAuth.addAuthStateListener(listener)
+        trySend(firebaseAuth.currentUser)
+        awaitClose { firebaseAuth.removeAuthStateListener(listener) }
       }
       .stateIn(
         scope = authScope,
         started = SharingStarted.Eagerly,
-        initialValue = Firebase.auth.currentUser,
+        initialValue = authOrNull()?.currentUser,
       )
 
   suspend fun attemptAutoSignIn(context: Context): GoogleAuthResult {
-    Firebase.auth.currentUser?.let { return GoogleAuthResult.Success(it) }
+    val firebaseAuth = authOrNull() ?: return GoogleAuthResult.Cancelled
+    firebaseAuth.currentUser?.let { return GoogleAuthResult.Success(it) }
     val activity = context.findActivity() ?: return GoogleAuthResult.Cancelled
-    val clientId = context.getString(R.string.default_web_client_id)
+    val clientId = resolveWebClientId(context) ?: return GoogleAuthResult.Cancelled
     val credentialManager = CredentialManager.create(context)
     val googleIdOption =
       GetGoogleIdOption.Builder()
@@ -91,10 +108,19 @@ object GoogleAuthManager {
   }
 
   suspend fun signInWithGoogle(context: Context): GoogleAuthResult {
+    if (authOrNull() == null) {
+      return GoogleAuthResult.Error(
+        "Firebase configuration (google-services.json) is missing in this build. Export APK from AI Studio or add GOOGLE_SERVICES_JSON secret in GitHub."
+      )
+    }
+    val clientId =
+      resolveWebClientId(context)
+        ?: return GoogleAuthResult.Error(
+          "Google Sign-In client ID (google-services.json) is missing in this build."
+        )
     val activity =
       context.findActivity()
         ?: return GoogleAuthResult.Error("Unable to access activity window for Google Sign-In.")
-    val clientId = context.getString(R.string.default_web_client_id)
     val credentialManager = CredentialManager.create(context)
     val signInOption = GetSignInWithGoogleOption.Builder(clientId).build()
     val request = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
@@ -119,10 +145,12 @@ object GoogleAuthManager {
     if (credential !is CustomCredential || credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
       return GoogleAuthResult.Error("Unsupported credential type returned.")
     }
+    val firebaseAuth =
+      authOrNull() ?: return GoogleAuthResult.Error("Firebase Auth is not initialized in this build.")
     return try {
       val googleToken = GoogleIdTokenCredential.createFrom(credential.data)
       val firebaseCredential = GoogleAuthProvider.getCredential(googleToken.idToken, null)
-      val authResult = Firebase.auth.signInWithCredential(firebaseCredential).await()
+      val authResult = firebaseAuth.signInWithCredential(firebaseCredential).await()
       val user = authResult.user
       if (user != null) {
         GoogleAuthResult.Success(user)
@@ -138,7 +166,7 @@ object GoogleAuthManager {
 
   suspend fun signOut(context: Context) {
     withContext(NonCancellable) {
-      Firebase.auth.signOut()
+      authOrNull()?.signOut()
       runCatching {
         CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
       }

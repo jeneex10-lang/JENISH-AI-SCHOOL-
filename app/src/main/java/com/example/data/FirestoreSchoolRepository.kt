@@ -9,6 +9,7 @@ import com.google.firebase.firestore.Query
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,63 +19,75 @@ class FirestoreSchoolRepository(context: Context) {
   private val db = FirestoreClientProvider.getFirestore(context)
   private val seedMutex = Mutex()
 
-  private val studentsRef = db.collection("students")
-  private val marksRef = db.collection("marks")
-  private val markHistoryRef = db.collection("mark_history")
-  private val noticesRef = db.collection("notices")
-  private val sharedPhotosRef = db.collection("shared_photos")
-  private val teachersRef = db.collection("teachers")
-  private val parentAccountsRef = db.collection("parent_accounts")
-  private val teacherSessionsRef = db.collection("teacher_sessions")
+  private val studentsRef get() = db?.collection("students")
+  private val marksRef get() = db?.collection("marks")
+  private val markHistoryRef get() = db?.collection("mark_history")
+  private val noticesRef get() = db?.collection("notices")
+  private val sharedPhotosRef get() = db?.collection("shared_photos")
+  private val teachersRef get() = db?.collection("teachers")
+  private val parentAccountsRef get() = db?.collection("parent_accounts")
+  private val teacherSessionsRef get() = db?.collection("teacher_sessions")
 
   val allStudents: Flow<List<StudentEntity>> =
-    observeSchoolQuery(
-        query = studentsRef.whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID),
-        path = "students",
-        mapper = ::docToStudent,
-      )
-      .map { list -> list.sortedWith(compareBy<StudentEntity> { it.classLevel }.thenBy { it.rollNo }.thenBy { it.name }) }
+    studentsRef?.let { ref ->
+      observeSchoolQuery(
+          query = ref.whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID),
+          path = "students",
+          mapper = ::docToStudent,
+        )
+        .map { list -> list.sortedWith(compareBy<StudentEntity> { it.classLevel }.thenBy { it.rollNo }.thenBy { it.name }) }
+    } ?: flowOf(emptyList())
 
   val allMarks: Flow<List<MarkEntity>> =
-    observeSchoolQuery(
-      query = marksRef.whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID),
-      path = "marks",
-      mapper = ::docToMark,
-    )
+    marksRef?.let { ref ->
+      observeSchoolQuery(
+        query = ref.whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID),
+        path = "marks",
+        mapper = ::docToMark,
+      )
+    } ?: flowOf(emptyList())
 
   val allMarkHistory: Flow<List<MarkHistoryEntity>> =
-    observeSchoolQuery(
-        query = markHistoryRef.whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID),
-        path = "mark_history",
-        mapper = ::docToMarkHistory,
-      )
-      .map { list -> list.sortedByDescending { it.createdAtMillis } }
+    markHistoryRef?.let { ref ->
+      observeSchoolQuery(
+          query = ref.whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID),
+          path = "mark_history",
+          mapper = ::docToMarkHistory,
+        )
+        .map { list -> list.sortedByDescending { it.createdAtMillis } }
+    } ?: flowOf(emptyList())
 
   val allNotices: Flow<List<NoticeEntity>> =
-    observeSchoolQuery(
-        query = noticesRef.whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID),
-        path = "notices",
-        mapper = ::docToNotice,
-      )
-      .map { list -> list.sortedByDescending { it.createdAtMillis } }
+    noticesRef?.let { ref ->
+      observeSchoolQuery(
+          query = ref.whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID),
+          path = "notices",
+          mapper = ::docToNotice,
+        )
+        .map { list -> list.sortedByDescending { it.createdAtMillis } }
+    } ?: flowOf(emptyList())
 
   val allSharedPhotos: Flow<List<SharedPhotoEntity>> =
-    observeSchoolQuery(
-        query = sharedPhotosRef.whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID),
-        path = "shared_photos",
-        mapper = ::docToSharedPhoto,
-      )
-      .map { list -> list.sortedByDescending { it.createdAtMillis } }
+    sharedPhotosRef?.let { ref ->
+      observeSchoolQuery(
+          query = ref.whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID),
+          path = "shared_photos",
+          mapper = ::docToSharedPhoto,
+        )
+        .map { list -> list.sortedByDescending { it.createdAtMillis } }
+    } ?: flowOf(emptyList())
 
   val allTeachers: Flow<List<TeacherEntity>> =
-    observeSchoolQuery(
-        query = teachersRef.whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID),
-        path = "teachers",
-        mapper = ::docToTeacher,
-      )
-      .map { list -> list.sortedBy { it.username.lowercase() } }
+    teachersRef?.let { ref ->
+      observeSchoolQuery(
+          query = ref.whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID),
+          path = "teachers",
+          mapper = ::docToTeacher,
+        )
+        .map { list -> list.sortedBy { it.username.lowercase() } }
+    } ?: flowOf(emptyList())
 
-  private fun currentUid(): String? = Firebase.auth.currentUser?.uid
+  private fun currentUid(): String? = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
 
   private fun nextPositiveLegacyId(): Int = Random.nextInt(100_000, 999_999_999)
 
@@ -89,19 +102,19 @@ class FirestoreSchoolRepository(context: Context) {
     onTeachersSeeded: () -> Unit = {},
   ) {
     val uid = currentUid() ?: return
+    val tRef = teachersRef ?: return
     seedMutex.withLock {
       try {
         val snap =
-          teachersRef
+          tRef
             .whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID)
             .limit(1)
             .get()
             .await()
         if (!initialTeacherAlreadySeeded && snap.isEmpty) {
-          val defaultTeacherDoc = teachersRef.document("teacher_ms_patel")
+          val defaultTeacherDoc = tRef.document("teacher_ms_patel")
           val existing = defaultTeacherDoc.get().await()
           if (!existing.exists()) {
-            val now = System.currentTimeMillis()
             val payload =
               mapOf(
                 "schoolId" to SchoolConstants.SCHOOL_ID,
@@ -128,10 +141,11 @@ class FirestoreSchoolRepository(context: Context) {
 
   suspend fun bindTeacherSessionIfClaimed(teacher: TeacherEntity) {
     val uid = currentUid() ?: return
+    val tsRef = teacherSessionsRef ?: return
     val docId = teacher.docId.ifBlank { return }
     if (teacher.claimedByUid != uid) return
     try {
-      teacherSessionsRef
+      tsRef
         .document(uid)
         .set(
           mapOf(
@@ -155,6 +169,9 @@ class FirestoreSchoolRepository(context: Context) {
     existingClassStudents: List<StudentEntity>,
   ): StudentEntity? {
     val uid = currentUid() ?: return null
+    val firestore = db ?: return null
+    val sRef = studentsRef ?: return null
+    val mRef = marksRef ?: return null
     val nextRoll = (existingClassStudents.maxOfOrNull { it.rollNo } ?: 0) + 1
     val legacyId = nextPositiveLegacyId()
     val docId = "st_$legacyId"
@@ -178,10 +195,10 @@ class FirestoreSchoolRepository(context: Context) {
       )
 
     return try {
-      studentsRef.document(docId).set(studentPayload).await()
+      sRef.document(docId).set(studentPayload).await()
 
       val subjects = SchoolConstants.subjectsForClass(classLevel)
-      val batch = db.batch()
+      val batch = firestore.batch()
       for (exam in ExamType.entries) {
         for (subject in subjects) {
           val mDocId = markDocId(legacyId, exam.id, subject)
@@ -200,7 +217,7 @@ class FirestoreSchoolRepository(context: Context) {
               "createdAt" to FieldValue.serverTimestamp(),
               "updatedAt" to FieldValue.serverTimestamp(),
             )
-          batch.set(marksRef.document(mDocId), markPayload)
+          batch.set(mRef.document(mDocId), markPayload)
         }
       }
       batch.commit().await()
@@ -227,17 +244,20 @@ class FirestoreSchoolRepository(context: Context) {
   }
 
   suspend fun deleteStudent(student: StudentEntity): Boolean {
+    val firestore = db ?: return false
+    val sRef = studentsRef ?: return false
+    val mRef = marksRef ?: return false
     val targetDocId = student.docId.ifBlank { "st_${student.id}" }
     return try {
       val markDocs =
-        marksRef
+        mRef
           .whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID)
           .whereEqualTo("studentId", student.id)
           .get()
           .await()
-      val batch = db.batch()
+      val batch = firestore.batch()
       markDocs.documents.forEach { batch.delete(it.reference) }
-      batch.delete(studentsRef.document(targetDocId))
+      batch.delete(sRef.document(targetDocId))
       batch.commit().await()
       true
     } catch (e: CancellationException) {
@@ -255,15 +275,18 @@ class FirestoreSchoolRepository(context: Context) {
   ): Boolean {
     if (marksToSave.isEmpty()) return true
     val uid = currentUid() ?: return false
+    val firestore = db ?: return false
+    val mRef = marksRef ?: return false
+    val mhRef = markHistoryRef ?: return false
     val now = System.currentTimeMillis()
     val dateLabel = AcademicUtils.formatTimeStamp(now)
     val studentMap = students.associateBy { it.id }
 
     return try {
-      val batch = db.batch()
+      val batch = firestore.batch()
       for (mark in marksToSave) {
         val mDocId = mark.docId.ifBlank { markDocId(mark.studentId, mark.examType, mark.subject) }
-        val docRef = marksRef.document(mDocId)
+        val docRef = mRef.document(mDocId)
         if (mark.docId.isNotBlank()) {
           batch.update(
             docRef,
@@ -296,7 +319,7 @@ class FirestoreSchoolRepository(context: Context) {
         val historyId = nextPositiveLegacyId()
         val historyDocId = "mh_${now}_${historyId}"
         batch.set(
-          markHistoryRef.document(historyDocId),
+          mhRef.document(historyDocId),
           mapOf(
             "schoolId" to SchoolConstants.SCHOOL_ID,
             "legacyId" to historyId,
@@ -329,12 +352,14 @@ class FirestoreSchoolRepository(context: Context) {
 
   suspend fun saveAttendance(studentsToUpdate: List<StudentEntity>): Boolean {
     if (studentsToUpdate.isEmpty()) return true
+    val firestore = db ?: return false
+    val sRef = studentsRef ?: return false
     return try {
-      val batch = db.batch()
+      val batch = firestore.batch()
       for (student in studentsToUpdate) {
         val docId = student.docId.ifBlank { "st_${student.id}" }
         batch.update(
-          studentsRef.document(docId),
+          sRef.document(docId),
           mapOf(
             "isPresentToday" to student.isPresentToday,
             "attendanceHistoryCsv" to student.attendanceHistoryCsv.take(5000),
@@ -363,6 +388,7 @@ class FirestoreSchoolRepository(context: Context) {
     createdAtMillis: Long = System.currentTimeMillis(),
   ): Boolean {
     val uid = currentUid() ?: return false
+    val nRef = noticesRef ?: return false
     val legacyId = nextPositiveLegacyId()
     val docId = "notice_${createdAtMillis}_$legacyId"
     val payload =
@@ -384,7 +410,7 @@ class FirestoreSchoolRepository(context: Context) {
         .filterValues { it != null }
 
     return try {
-      noticesRef.document(docId).set(payload).await()
+      nRef.document(docId).set(payload).await()
       true
     } catch (e: CancellationException) {
       throw e
@@ -395,9 +421,10 @@ class FirestoreSchoolRepository(context: Context) {
   }
 
   suspend fun deleteNotice(notice: NoticeEntity): Boolean {
+    val nRef = noticesRef ?: return false
     val docId = notice.docId.ifBlank { return false }
     return try {
-      noticesRef.document(docId).delete().await()
+      nRef.document(docId).delete().await()
       true
     } catch (e: CancellationException) {
       throw e
@@ -416,6 +443,7 @@ class FirestoreSchoolRepository(context: Context) {
     createdAtMillis: Long = System.currentTimeMillis(),
   ): Boolean {
     val uid = currentUid() ?: return false
+    val pRef = sharedPhotosRef ?: return false
     val legacyId = nextPositiveLegacyId()
     val docId = "photo_${createdAtMillis}_$legacyId"
     val payload =
@@ -436,7 +464,7 @@ class FirestoreSchoolRepository(context: Context) {
         .filterValues { it != null }
 
     return try {
-      sharedPhotosRef.document(docId).set(payload).await()
+      pRef.document(docId).set(payload).await()
       true
     } catch (e: CancellationException) {
       throw e
@@ -447,9 +475,10 @@ class FirestoreSchoolRepository(context: Context) {
   }
 
   suspend fun deleteSharedPhoto(photo: SharedPhotoEntity): Boolean {
+    val pRef = sharedPhotosRef ?: return false
     val docId = photo.docId.ifBlank { return false }
     return try {
-      sharedPhotosRef.document(docId).delete().await()
+      pRef.document(docId).delete().await()
       true
     } catch (e: CancellationException) {
       throw e
@@ -461,6 +490,7 @@ class FirestoreSchoolRepository(context: Context) {
 
   suspend fun addTeacher(username: String, assignedClass: Int): TeacherEntity? {
     val uid = currentUid() ?: return null
+    val tRef = teachersRef ?: return null
     val cleanName = username.trim().take(80)
     val legacyId = nextPositiveLegacyId()
     val docId = "teacher_${slug(cleanName)}_${legacyId}"
@@ -475,7 +505,7 @@ class FirestoreSchoolRepository(context: Context) {
         "updatedAt" to FieldValue.serverTimestamp(),
       )
     return try {
-      teachersRef.document(docId).set(payload).await()
+      tRef.document(docId).set(payload).await()
       TeacherEntity(
         id = legacyId,
         username = cleanName,
@@ -495,9 +525,10 @@ class FirestoreSchoolRepository(context: Context) {
   }
 
   suspend fun deleteTeacher(teacher: TeacherEntity): Boolean {
+    val tRef = teachersRef ?: return false
     val docId = teacher.docId.ifBlank { return false }
     return try {
-      teachersRef.document(docId).delete().await()
+      tRef.document(docId).delete().await()
       true
     } catch (e: CancellationException) {
       throw e
@@ -509,9 +540,11 @@ class FirestoreSchoolRepository(context: Context) {
 
   suspend fun setTeacherCustomPassword(teacher: TeacherEntity, customPassword: String): Boolean {
     val uid = currentUid() ?: return false
+    val tRef = teachersRef ?: return false
+    val tsRef = teacherSessionsRef ?: return false
     val docId = teacher.docId.ifBlank { return false }
     return try {
-      teachersRef
+      tRef
         .document(docId)
         .update(
           mapOf(
@@ -521,7 +554,7 @@ class FirestoreSchoolRepository(context: Context) {
           )
         )
         .await()
-      teacherSessionsRef
+      tsRef
         .document(uid)
         .set(
           mapOf(
@@ -542,9 +575,10 @@ class FirestoreSchoolRepository(context: Context) {
 
   suspend fun setStudentCustomPassword(student: StudentEntity, customPassword: String): Boolean {
     val uid = currentUid() ?: return false
+    val sRef = studentsRef ?: return false
     val docId = student.docId.ifBlank { "st_${student.id}" }
     return try {
-      studentsRef
+      sRef
         .document(docId)
         .update(
           mapOf(
@@ -564,10 +598,11 @@ class FirestoreSchoolRepository(context: Context) {
   }
 
   suspend fun getParentAccount(username: String): ParentAccountEntity? {
+    val paRef = parentAccountsRef ?: return null
     val targetLower = username.trim().lowercase()
     return try {
       val snap =
-        parentAccountsRef
+        paRef
           .whereEqualTo("schoolId", SchoolConstants.SCHOOL_ID)
           .get()
           .await()
@@ -584,12 +619,13 @@ class FirestoreSchoolRepository(context: Context) {
 
   suspend fun setParentCustomPassword(username: String, customPassword: String): Boolean {
     val uid = currentUid() ?: return false
+    val paRef = parentAccountsRef ?: return false
     val cleanName = username.trim().take(80)
     val docId = "parent_${slug(cleanName)}"
     return try {
-      val existing = parentAccountsRef.document(docId).get().await()
+      val existing = paRef.document(docId).get().await()
       if (existing.exists()) {
-        parentAccountsRef
+        paRef
           .document(docId)
           .update(
             mapOf(
@@ -599,7 +635,7 @@ class FirestoreSchoolRepository(context: Context) {
           )
           .await()
       } else {
-        parentAccountsRef
+        paRef
           .document(docId)
           .set(
             mapOf(

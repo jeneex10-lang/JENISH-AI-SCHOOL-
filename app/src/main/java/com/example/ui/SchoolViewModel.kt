@@ -128,6 +128,10 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
 
   init {
     SchoolNotificationHelper.ensureChannel(application)
+    if (!GoogleAuthManager.isFirebaseConfigured(application)) {
+      _googleAuthError.value =
+        "Cloud sync config (google-services.json) is missing in this APK build. Download the APK directly from AI Studio or add GOOGLE_SERVICES_JSON to GitHub Secrets."
+    }
 
     // Restore persistent portal session across app restarts
     val savedSession = SessionStore.loadSession(application)

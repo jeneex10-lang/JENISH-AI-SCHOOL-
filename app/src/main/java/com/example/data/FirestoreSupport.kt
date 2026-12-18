@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.example.R
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -28,13 +29,16 @@ enum class OperationType {
 object FirestoreClientProvider {
   @Volatile private var instance: FirebaseFirestore? = null
 
-  fun getFirestore(context: Context): FirebaseFirestore {
+  fun getFirestore(context: Context): FirebaseFirestore? {
+    if (FirebaseApp.getApps(context).isEmpty()) return null
     return instance
       ?: synchronized(this) {
         instance
-          ?: FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id)).also {
-            instance = it
-          }
+          ?: runCatching {
+              FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
+            }
+            .getOrNull()
+            ?.also { instance = it }
       }
   }
 }
@@ -45,7 +49,7 @@ fun handleFirestoreError(
   path: String?,
 ): FirebaseFirestoreException? {
   if (error is CancellationException) throw error
-  val currentUser = Firebase.auth.currentUser
+  val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
   val payload =
     JSONObject().apply {
       put("error", error.message ?: error.toString())
