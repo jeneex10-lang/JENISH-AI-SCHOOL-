@@ -583,17 +583,19 @@ fun TalkToJenishScreen(
         }
 
         item {
-          Row(
+          Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Text(
               text = "Call Queue & Answers",
               style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.Bold,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
               CallFilter.entries.forEach { filter ->
                 FilterChip(
                   selected = activeFilter == filter,
