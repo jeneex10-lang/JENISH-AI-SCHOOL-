@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -129,6 +131,7 @@ fun CreditBadge(modifier: Modifier = Modifier) {
 fun SchoolTopHeader(
   session: UserSession,
   profilePhoto: ImageBitmap? = null,
+  onOpenJenishAi: (() -> Unit)? = null,
   onLogout: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -214,16 +217,35 @@ fun SchoolTopHeader(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.primary,
-          ) {
-            Text(
-              text = session.role.shortLabel,
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onPrimary,
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-            )
+          if (onOpenJenishAi != null) {
+            Surface(
+              onClick = onOpenJenishAi,
+              shape = RoundedCornerShape(50),
+              color = MaterialTheme.colorScheme.primary,
+              modifier =
+                Modifier.minimumInteractiveComponentSize()
+                  .testTag("header_talk_to_jenish_button"),
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.RecordVoiceOver,
+                  contentDescription = "TALK TO JENISH",
+                  tint = MaterialTheme.colorScheme.onPrimary,
+                  modifier = Modifier.size(14.dp),
+                )
+                Text(
+                  text = "TALK TO JENISH",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onPrimary,
+                  fontWeight = FontWeight.ExtraBold,
+                  maxLines = 1,
+                )
+              }
+            }
           }
           Surface(
             shape = RoundedCornerShape(50),

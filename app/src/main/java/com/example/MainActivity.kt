@@ -76,6 +76,8 @@ import com.example.data.StudentEntity
 import com.example.data.TeacherEntity
 import com.example.data.UserRole
 import com.example.data.UserSession
+import com.example.data.configureAppCheck
+import com.example.ui.JenishAiViewModel
 import com.example.ui.SchoolViewModel
 import com.example.ui.components.SchoolFooterBar
 import com.example.ui.components.SchoolTopHeader
@@ -86,6 +88,7 @@ import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.ParentPortalScreen
 import com.example.ui.screens.StudentPortalScreen
 import com.example.ui.screens.StudentSection
+import com.example.ui.screens.TalkToJenishScreen
 import com.example.ui.screens.TeacherPortalScreen
 import com.example.ui.screens.TeacherSection
 import com.example.ui.theme.BaravalaSchoolTheme
@@ -95,6 +98,7 @@ import kotlinx.coroutines.delay
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    configureAppCheck(this, intent)
     enableEdgeToEdge()
     setContent {
       BaravalaSchoolTheme {
@@ -185,7 +189,15 @@ fun BaravalaSchoolApp(viewModel: SchoolViewModel) {
     } else {
       key(currentGoogleUser.uid) {
         val activeSession = session
-        if (activeSession == null) {
+        var showTalkToJenish by rememberSaveable { mutableStateOf(false) }
+        val jenishAiViewModel: JenishAiViewModel = viewModel(key = currentGoogleUser.uid)
+        if (showTalkToJenish) {
+          TalkToJenishScreen(
+            viewModel = jenishAiViewModel,
+            allStudents = allStudents,
+            onClose = { showTalkToJenish = false },
+          )
+        } else if (activeSession == null) {
           LoginScreen(
             googleEmail = currentGoogleUser.email,
             isSyncingCloud = isSyncingCloud,
@@ -215,6 +227,7 @@ fun BaravalaSchoolApp(viewModel: SchoolViewModel) {
             verifiedParentChildId = verifiedParentChildId,
             parentChildError = parentChildError,
             viewModel = viewModel,
+            onOpenJenishAi = { showTalkToJenish = true },
           )
         }
       }
@@ -291,6 +304,7 @@ private fun AuthenticatedShell(
   verifiedParentChildId: Int?,
   parentChildError: String?,
   viewModel: SchoolViewModel,
+  onOpenJenishAi: () -> Unit,
 ) {
   var studentSection by rememberSaveable(session) { mutableStateOf(StudentSection.OVERVIEW) }
   var teacherSection by rememberSaveable(session) { mutableStateOf(TeacherSection.MARKS) }
@@ -363,6 +377,7 @@ private fun AuthenticatedShell(
         SchoolTopHeader(
           session = session,
           profilePhoto = if (session.role == UserRole.TEACHER) profilePhoto else null,
+          onOpenJenishAi = onOpenJenishAi,
           onLogout = viewModel::logout,
         )
       },

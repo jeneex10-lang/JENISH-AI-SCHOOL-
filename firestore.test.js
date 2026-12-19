@@ -313,3 +313,73 @@ test('validation rejects ghost fields, oversized strings, future timestamps, and
     updateDoc(doc(teacherDb, 'shared_photos', 'p_valid'), { title: 'Edited', updatedAt: serverTimestamp() }),
   );
 });
+
+test('jenish_ai_calls enforces auth, schoolId scoping, ownership updates, and schema validation', async () => {
+  const baseCall = (uid, overrides = {}) => ({
+    schoolId: SCHOOL_ID,
+    contactName: 'Rameshbhai Patel',
+    phoneNumber: '9876543210',
+    topic: 'Tomorrow parent meeting at 9 AM',
+    language: 'Gujarati',
+    aiScript: 'Namaste Rameshbhai, kaale savare 9 vage meeting che.',
+    status: 'QUEUED',
+    replyText: '',
+    aiSummary: '',
+    sentiment: 'Pending',
+    transcript: '',
+    createdAtMillis: 1734500000000,
+    createdByUid: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...overrides,
+  });
+
+  const anonDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(setDoc(doc(anonDb, 'jenish_ai_calls', 'c_1'), baseCall('anon')));
+
+  const ownerDb = testEnv.authenticatedContext('teacher_owner_uid').firestore();
+  await assertSucceeds(setDoc(doc(ownerDb, 'jenish_ai_calls', 'c_1'), baseCall('teacher_owner_uid')));
+
+  // Invalid status rejected
+  await assertFails(
+    setDoc(
+      doc(ownerDb, 'jenish_ai_calls', 'c_bad'),
+      baseCall('teacher_owner_uid', { status: 'INVALID_STATUS' }),
+    ),
+  );
+
+  // Ghost field rejected
+  await assertFails(
+    setDoc(
+      doc(ownerDb, 'jenish_ai_calls', 'c_ghost'),
+      { ...baseCall('teacher_owner_uid'), extraField: true },
+    ),
+  );
+
+  // Other signed-in user can read scoped school calls but cannot edit or delete someone else's call
+  const otherDb = testEnv.authenticatedContext('other_uid').firestore();
+  await assertFails(getDocs(collection(otherDb, 'jenish_ai_calls')));
+  const scopedSnap = await assertSucceeds(
+    getDocs(query(collection(otherDb, 'jenish_ai_calls'), where('schoolId', '==', SCHOOL_ID))),
+  );
+  assert.equal(scopedSnap.size, 1);
+  await assertFails(
+    updateDoc(doc(otherDb, 'jenish_ai_calls', 'c_1'), {
+      status: 'COMPLETED',
+      updatedAt: serverTimestamp(),
+    }),
+  );
+  await assertFails(deleteDoc(doc(otherDb, 'jenish_ai_calls', 'c_1')));
+
+  // Owner can save reply and summary
+  await assertSucceeds(
+    updateDoc(doc(ownerDb, 'jenish_ai_calls', 'c_1'), {
+      status: 'COMPLETED',
+      replyText: 'Haa, hu savare 9 vage aavish.',
+      aiSummary: 'Confirmed attendance for 9 AM meeting.',
+      sentiment: 'Positive',
+      updatedAt: serverTimestamp(),
+    }),
+  );
+  await assertSucceeds(deleteDoc(doc(ownerDb, 'jenish_ai_calls', 'c_1')));
+});

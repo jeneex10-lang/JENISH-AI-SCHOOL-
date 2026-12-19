@@ -142,6 +142,27 @@
         "createdAt": "timestamp",
         "updatedAt": "timestamp"
       }
+    },
+    "jenish_ai_calls": {
+      "description": "JENISH AI (TALK TO JENISH) call queue entries, AI scripts, and captured replies synced per school",
+      "collectionPath": "jenish_ai_calls/{callId}",
+      "fields": {
+        "schoolId": "string",
+        "contactName": "string",
+        "phoneNumber": "string",
+        "topic": "string",
+        "language": "string",
+        "aiScript": "string",
+        "status": "string",
+        "replyText": "string",
+        "aiSummary": "string",
+        "sentiment": "string",
+        "transcript": "string",
+        "createdAtMillis": "int",
+        "createdByUid": "string",
+        "createdAt": "timestamp",
+        "updatedAt": "timestamp"
+      }
     }
   }
 }
